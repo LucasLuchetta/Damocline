@@ -110,7 +110,7 @@ type matcher struct {
 	hits   []Entry
 }
 
-var placeholder = regexp.MustCompile(`\$\{[^}]*\}`)
+var placeholder = regexp.MustCompile(`\$\{[^}]*\}|\{\{[a-zA-Z0-9_]+\}\}`)
 
 func compilePath(p string) *regexp.Regexp {
 	p, _, _ = strings.Cut(p, "?")
@@ -161,13 +161,16 @@ func Compare(run report.Result, log ParseResult, format string, o Options) (Resu
 
 	// Matching entries near the window (±10 min) drive skew detection.
 	var nearby []time.Time
+	ambiguous := 0
+	ambiguousMatchers := map[*matcher]bool{}
 	for _, e := range log.Entries {
 		path := o.mapPath(e.Path)
 		var hit *matcher
+		var matched []*matcher
 		for _, m := range ms {
 			if m.method == e.Method && m.re.MatchString(path) {
 				hit = m
-				break
+				matched = append(matched, m)
 			}
 		}
 		inWin := !e.Time.Before(lo) && !e.Time.After(hi)
@@ -178,6 +181,15 @@ func Compare(run report.Result, log ParseResult, format string, o Options) (Resu
 			continue
 		}
 		res.EntriesInWindow++
+		if len(matched) > 1 {
+			for _, m := range matched {
+				ambiguousMatchers[m] = true
+			}
+			// Do not attribute a request arbitrarily to the first matching route.
+			ambiguous++
+			res.UnattributedInWin++
+			continue
+		}
 		if hit == nil {
 			res.UnattributedInWin++
 			continue
@@ -197,6 +209,12 @@ func Compare(run report.Result, log ParseResult, format string, o Options) (Resu
 	overall := Match
 	for _, m := range ms {
 		sc := checkStep(m, o)
+		if ambiguousMatchers[m] {
+			for i := range sc.Checks {
+				sc.Checks[i].Verdict = NotAssessable
+				sc.Checks[i].Explanation = "Overlapping route patterns prevent unique attribution of server evidence."
+			}
+		}
 		for _, c := range sc.Checks {
 			switch c.Verdict {
 			case Mismatch:
@@ -224,8 +242,11 @@ func Compare(run report.Result, log ParseResult, format string, o Options) (Resu
 		"Server duration is the time the logging server measured (for example nginx $request_time); it excludes client-side network and queueing time, so it is expected to be at most the client latency.",
 		"Requests logged by other clients in the same window are reported as unattributed and are not subtracted from Damocline's counters.",
 	}
-	if res.UnattributedInWin > 0 {
-		res.Limitations = append(res.Limitations, fmt.Sprintf("%d in-window log entries did not match any scenario step: the server carried other traffic during the run, which can affect capacity conclusions.", res.UnattributedInWin))
+	if ambiguous > 0 {
+		res.Limitations = append(res.Limitations, fmt.Sprintf("%d in-window entries matched multiple scenario route patterns; they were not attributed. Use non-overlapping routes or a more specific independent ledger.", ambiguous))
+	}
+	if res.UnattributedInWin > ambiguous {
+		res.Limitations = append(res.Limitations, fmt.Sprintf("%d in-window log entries did not match any scenario step: the server carried other traffic during the run, which can affect capacity conclusions.", res.UnattributedInWin-ambiguous))
 	}
 	if log.Unparsed > 0 {
 		res.Limitations = append(res.Limitations, fmt.Sprintf("%d log lines could not be parsed in %s format and were excluded.", log.Unparsed, format))
@@ -314,6 +335,7 @@ func checkStep(m *matcher, o Options) StepCheck {
 		return c
 	}
 	sc.Checks = append(sc.Checks, count("requests", total, len(m.hits)))
+	sc.Checks = append(sc.Checks, count("status_1xx", h.Status1xx, server[1]))
 	sc.Checks = append(sc.Checks, count("status_2xx", h.Status2xx, server[2]))
 	sc.Checks = append(sc.Checks, count("status_3xx", h.Status3xx, server[3]))
 	sc.Checks = append(sc.Checks, count("status_4xx", h.Status4xx, server[4]))
@@ -345,7 +367,7 @@ func durationCheck(m *matcher, durations []float64, o Options) MetricCheck {
 		return c
 	}
 	c.Verdict = Match
-	c.Explanation = fmt.Sprintf("Server p95 is not above client p95; the %.1f ms gap is network, TLS, client queueing and proxy time (expected, not a defect).", round(c.Damocline-c.Server))
+	c.Explanation = fmt.Sprintf("Server and client p95 are consistent with the declared one-sided tolerance (client minus server: %.1f ms). This comparison cannot identify the cause of the difference.", round(c.Damocline-c.Server))
 	return c
 }
 
