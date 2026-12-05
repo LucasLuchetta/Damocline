@@ -69,17 +69,35 @@ func ParseK6Summary(data []byte) (K6Summary, error) {
 	if s.HTTPReqs, ok = get("http_reqs", "count"); !ok {
 		return K6Summary{}, fmt.Errorf("k6 summary lacks http_reqs.count")
 	}
+	if !validCount(s.HTTPReqs) {
+		return K6Summary{}, fmt.Errorf("k6 http_reqs.count must be a nonnegative integer")
+	}
 	s.HTTPReqRate, _ = get("http_reqs", "rate")
+	if s.HTTPReqRate < 0 {
+		return K6Summary{}, fmt.Errorf("k6 http_reqs.rate must be nonnegative")
+	}
 	if s.FailedRate, s.HasFailed = get("http_req_failed", "value"); !s.HasFailed {
 		s.FailedRate, s.HasFailed = get("http_req_failed", "rate")
 	}
+	if s.HasFailed && (s.FailedRate < 0 || s.FailedRate > 1) {
+		return K6Summary{}, fmt.Errorf("k6 http_req_failed must be between zero and one")
+	}
 	s.P95MS, s.HasP95 = get("http_req_duration", "p(95)")
+	if s.HasP95 && s.P95MS < 0 {
+		return K6Summary{}, fmt.Errorf("k6 p95 must be nonnegative")
+	}
 	if v, ok := get("vus_max", "max"); ok {
 		s.VUsMax = v
 	} else {
 		s.VUsMax, _ = get("vus_max", "value")
 	}
+	if !validCount(s.VUsMax) {
+		return K6Summary{}, fmt.Errorf("k6 vus_max must be a nonnegative integer")
+	}
 	s.DurationSecs = raw.State.TestRunDurationMS / 1000
+	if s.DurationSecs < 0 {
+		return K6Summary{}, fmt.Errorf("k6 run duration must be nonnegative")
+	}
 	var hasPasses, hasFailures bool
 	s.checkPasses, hasPasses = get("checks", "passes")
 	s.checkFailures, hasFailures = get("checks", "fails")
@@ -140,10 +158,10 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 	case run.Config.Mode != "" && run.Config.Mode != "closed":
 		offered.Classification, offered.Explanation = NotComparable, fmt.Sprintf("Damocline mode %q is not closed-loop; the kit compares closed-loop VUs only.", run.Config.Mode)
 		comparable = false
-	case k.VUsMax == 0:
+	case !validCount(k.VUsMax) || k.VUsMax == 0 || run.Config.Users <= 0:
 		offered.Classification, offered.Explanation = NotComparable, "k6 summary has no vus_max."
 		comparable = false
-	case int(k.VUsMax) != run.Config.Users:
+	case k.VUsMax != float64(run.Config.Users):
 		offered.Classification, offered.Explanation = NotComparable, "Different VU counts: the two runs did not offer the same closed-loop load."
 		comparable = false
 	default:
@@ -181,6 +199,8 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 
 	errCheck := Check{Metric: "error_rate", Damocline: run.ErrorsRate, K6: k.FailedRate}
 	switch {
+	case !comparable:
+		errCheck.Classification, errCheck.Explanation = NotComparable, "Error rates require equivalent offered load."
 	case !k.HasFailed:
 		errCheck.Classification, errCheck.Explanation = NotComparable, "k6 summary lacks http_req_failed."
 	case math.Abs(run.ErrorsRate-k.FailedRate) <= o.ErrorRateAbsTolerance:
@@ -197,6 +217,8 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 
 	p95 := Check{Metric: "p95_ms", Damocline: run.Metrics.P95MS, K6: k.P95MS}
 	switch {
+	case !comparable:
+		p95.Classification, p95.Explanation = NotComparable, "Latency comparison requires equivalent offered load."
 	case !k.HasP95:
 		p95.Classification, p95.Explanation = NotComparable, "k6 summary lacks http_req_duration p(95)."
 	case relDiff(run.Metrics.P95MS, k.P95MS) <= o.P95RelTolerance:
@@ -244,6 +266,8 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 	httpFailed := k.HasFailed && k.FailedRate > run.Config.MaxErrorRate
 	latencyFailed := k.HasP95 && run.Config.P95LimitMS > 0 && k.P95MS > run.Config.P95LimitMS
 	switch {
+	case !comparable:
+		// A failure at a different offered load is not a verdict for this run.
 	case checkFailed || httpFailed || latencyFailed:
 		pass := false
 		res.K6WouldPass = &pass
