@@ -9,6 +9,13 @@
   request totals produce `MISMATCH`. The CLI exits nonzero for either result
   (previously only mismatches returned exit 1). Added deterministic regression
   tests for missing evidence, small-count status drift and CLI exit behavior.
+- Add an RQ-3 independent-host LAN reference fixture (`lab/remote_reference_target.py`)
+  with a bounded read-only HTTP route, a target-owned NDJSON request ledger,
+  503 saturation behavior, RFC1918-only binding, and automatic shutdown. Add
+  deterministic Python stdlib self-tests (Linux CI), a starter scenario, and
+  a two-machine Ubuntu-target/Windows-generator validation protocol. The
+  fixture itself does not establish representative application capacity.
+
 
 - Require complete, workload-matched k6 checks before `compare-external`
   can report `k6_would_pass=true`. A failed content check vetoes a pass
