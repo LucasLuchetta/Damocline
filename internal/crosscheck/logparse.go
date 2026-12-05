@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -115,14 +116,14 @@ func parseCombined(line string, trailingDuration bool) (Entry, bool) {
 		return Entry{}, false
 	}
 	status, err := strconv.Atoi(after[0])
-	if err != nil || status < 100 || status > 999 {
+	if err != nil || status < 100 || status > 599 {
 		return Entry{}, false
 	}
 	e := Entry{Time: ts, Method: strings.ToUpper(req[0]), Path: req[1], Status: status, DurationMS: -1}
 	if trailingDuration {
 		last := line[strings.LastIndexByte(line, ' ')+1:]
 		if !strings.HasSuffix(last, "\"") {
-			if sec, err := strconv.ParseFloat(last, 64); err == nil && sec >= 0 {
+			if sec, err := strconv.ParseFloat(last, 64); err == nil && validDuration(sec*1000) {
 				e.DurationMS = sec * 1000
 			}
 		}
@@ -161,16 +162,19 @@ func parseJSONLine(line string) (Entry, bool) {
 	}
 	switch v := raw["status"].(type) {
 	case float64:
+		if v < 100 || v > 599 || v != math.Trunc(v) {
+			return Entry{}, false
+		}
 		e.Status = int(v)
 	case string:
 		e.Status, _ = strconv.Atoi(v)
 	}
-	if e.Method == "" || e.Path == "" || e.Status < 100 || e.Status > 999 {
+	if e.Method == "" || e.Path == "" || e.Status < 100 || e.Status > 599 {
 		return Entry{}, false
 	}
 	if d, ok := number(raw["duration_ms"]); ok {
 		e.DurationMS = d
-	} else if d, ok := number(raw["request_time"]); ok {
+	} else if d, ok := number(raw["request_time"]); ok && validDuration(d*1000) {
 		e.DurationMS = d * 1000
 	}
 	return e, true
@@ -179,10 +183,14 @@ func parseJSONLine(line string) (Entry, bool) {
 func number(v any) (float64, bool) {
 	switch n := v.(type) {
 	case float64:
-		return n, n >= 0
+		return n, validDuration(n)
 	case string:
 		f, err := strconv.ParseFloat(n, 64)
-		return f, err == nil && f >= 0
+		return f, err == nil && validDuration(f)
 	}
 	return 0, false
+}
+
+func validDuration(ms float64) bool {
+	return ms >= 0 && !math.IsInf(ms, 0) && !math.IsNaN(ms)
 }
