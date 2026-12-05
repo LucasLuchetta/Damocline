@@ -44,7 +44,8 @@ import (
 // Version 40 records executed workflow-mix goodness-of-fit evidence,
 // per-workflow write and data-variability declarations and optional
 // user-provided reference counts (ADR 0171).
-const CurrentSchemaVersion = 40
+// Version 41 may record threshold-specific aggregate latency counts per window.
+const CurrentSchemaVersion = 41
 
 // ScenarioCalibrationSchemaVersion is the first run schema that may embed a
 // workload self-calibration artifact.
@@ -616,6 +617,8 @@ type ProfileResult struct {
 	ThinkTimeObservations int       `json:"think_time_observations,omitempty"`
 }
 type WindowResult struct {
+	LatencyTail *WindowLatencyTail `json:"latency_tail,omitempty"`
+
 	StartSeconds float64        `json:"start_seconds"`
 	EndSeconds   float64        `json:"end_seconds"`
 	Metrics      MetricSet      `json:"metrics"`

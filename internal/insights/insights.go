@@ -65,6 +65,9 @@ func ValidateRunReport(r report.Result) error {
 	if r.SchemaVersion < 1 || r.SchemaVersion > report.CurrentSchemaVersion || r.Name == "" || r.Metrics.Total < 0 || r.Metrics.Success < 0 || r.Metrics.Failures < 0 || r.Metrics.Success+r.Metrics.Failures != r.Metrics.Total || r.Config.Users < 1 || r.ElapsedSeconds <= 0 || (r.SchemaVersion >= 4 && r.ObservationSeconds <= 0) || (r.SchemaVersion >= 11 && !validFingerprint(r.Config.WorkloadFingerprint)) || (r.SchemaVersion >= 14 && r.Config.ConnectionPolicy != "reuse" && r.Config.ConnectionPolicy != "new_per_request") || !report.ValidJourneyP95Limit(r) {
 		return errors.New("not a valid Damocline HTTP run report")
 	}
+	if !report.ValidWindowLatencyTails(r) {
+		return errors.New("window latency-tail evidence is inconsistent with its schema or metric ledgers")
+	}
 	if !report.ValidNetworkBaseline(r) {
 		return errors.New("network_baseline evidence is malformed or not allowed before schema v37")
 	}
