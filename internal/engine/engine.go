@@ -608,6 +608,15 @@ func runWithTransportAndIdentity(parent context.Context, v config.Validated, tra
 		startSeconds := float64(index) * v.Window.Seconds()
 		endSeconds := math.Min(startSeconds+v.Window.Seconds(), v.Duration.Seconds())
 		window := report.WindowResult{StartSeconds: round(startSeconds), EndSeconds: round(endSeconds), Metrics: metrics.aggregate.Snapshot(), Journeys: metrics.journeys.Snapshot()}
+		requestTail, requestOK := metrics.aggregate.ObserveLatencyTail(v.Scenario.P95LimitMS)
+		journeyLimit := v.Scenario.JourneyP95LimitMS
+		if journeyLimit <= 0 {
+			journeyLimit = v.Scenario.P95LimitMS
+		}
+		journeyTail, journeyOK := metrics.journeys.ObserveLatencyTail(journeyLimit)
+		if requestOK && journeyOK {
+			window.LatencyTail = &report.WindowLatencyTail{Requests: requestTail, Journeys: journeyTail}
+		}
 		for _, step := range v.Steps {
 			window.Steps = append(window.Steps, report.WindowMetric{Name: step.Name, Metrics: metrics.steps[step.Name].Snapshot()})
 		}
