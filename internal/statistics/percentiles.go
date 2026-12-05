@@ -17,13 +17,15 @@ func MinimumSamplesForPercentileRankInterval95(percentile float64) (int, error) 
 	if math.IsNaN(percentile) || math.IsInf(percentile, 0) || percentile <= 0 || percentile >= 1 {
 		return 0, errors.New("percentile must be between 0 and 1")
 	}
-	below := int(math.Ceil(minimumExpectedTailObservations / percentile))
-	above := int(math.Ceil(minimumExpectedTailObservations / (1 - percentile)))
+	below := math.Ceil(minimumExpectedTailObservations / percentile)
+	above := math.Ceil(minimumExpectedTailObservations / (1 - percentile))
 	minimum := max(below, above)
+	// Check the resource bound before converting to int: extreme but valid
+	// percentiles can require more samples than an int can represent.
 	if minimum > maxExactRankIntervalSamples {
 		return 0, errors.New("percentile rank interval sample requirement exceeds the exact-analysis resource limit")
 	}
-	return minimum, nil
+	return int(minimum), nil
 }
 
 // BinomialProportionInterval95 returns a two-sided exact Clopper-Pearson
