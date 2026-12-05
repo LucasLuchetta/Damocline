@@ -1,0 +1,42 @@
+name: rq1-race-qualification
+
+# Explicit on-demand qualification; not a replacement for the regular CI.
+# Use the exact RQ-1 command so repeated tests also exercise in-process state.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repeat-race:
+    name: Three full race repetitions (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Run full race suite three times per package
+        shell: bash
+        run: |
+          mkdir -p rq1-logs
+          git rev-parse HEAD > rq1-logs/commit.txt
+          go version > rq1-logs/go-version.txt
+          go env GOOS GOARCH CGO_ENABLED > rq1-logs/environment.txt
+          set -o pipefail
+          go test -race -count=3 -timeout=100m -json ./... | tee rq1-logs/race.jsonl
+      - name: Archive all repetition evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rq1-race-${{ matrix.os }}
+          path: rq1-logs/
+          if-no-files-found: error
+          retention-days: 30
