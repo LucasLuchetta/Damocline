@@ -86,7 +86,7 @@ reconciles two clients with independent server logs on one Docker host.
 
 ### RQ-4 (P0) — Authenticated journeys
 
-**Status:** `NOT_STARTED`
+**Status:** `IN_PROGRESS` — a bounded loopback [authenticated draft ownership fixture](../internal/engine/rq4_authenticated_draft_test.go) checks two synthetic actors using independent server-side session, token, draft ownership and request ledgers. The negative controls reject cross-owner reads and mismatched credentials. The fixture permits at most one unfinished draft per actor at shutdown and reconciles in-flight cancellation conservatively. This is a test implementation, not representative application validation; the weighted operation distribution and broader authentication lifecycle remain open.
 
 - [ ] Concurrent synthetic users never share cookies, tokens or server-side
       sessions, verified by the server recording which identity served each
