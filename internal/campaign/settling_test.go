@@ -77,10 +77,10 @@ func transientServer(slowFor, slow time.Duration, growing bool) *httptest.Server
 
 func settlingScenario(t *testing.T, target string) config.Validated {
 	t.Helper()
-// This fixture targets request-p95 settling. Keep its request limit below the
-// 200 ms transient, but give completed journeys a separate bound because
-// journey timing also includes scheduling and admission overhead.
-		v, err := config.Parse(config.Scenario{
+	// This fixture targets request-p95 settling. Keep its request limit below the
+	// 200 ms transient, but give completed journeys a separate bound because
+	// journey timing also includes scheduling and admission overhead.
+	v, err := config.Parse(config.Scenario{
 		Name: "settling", BaseURL: target, Users: 3, Duration: "10s", Timeout: "2s", MaxRPS: 100,
 		P95LimitMS: 120, JourneyP95LimitMS: 250, MaxErrorRate: 0.1, WindowDuration: "2.5s",
 		Steps: []config.Step{{Name: "request", Method: http.MethodGet, Path: "/"}},
