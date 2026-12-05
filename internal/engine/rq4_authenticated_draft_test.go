@@ -21,13 +21,14 @@ type rq4DraftOracle struct {
 	mu       sync.Mutex
 	next     int
 	owners   map[string]string
+	readIDs  map[string]bool
 	writes   map[string]int
 	reads    map[string]int
 	rejected int
 }
 
 func newRQ4DraftOracle() *rq4DraftOracle {
-	return &rq4DraftOracle{owners: map[string]string{}, writes: map[string]int{}, reads: map[string]int{}}
+	return &rq4DraftOracle{owners: map[string]string{}, readIDs: map[string]bool{}, writes: map[string]int{}, reads: map[string]int{}}
 }
 
 func (o *rq4DraftOracle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -55,10 +56,11 @@ func (o *rq4DraftOracle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": id})
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/drafts/"):
 		id := strings.TrimPrefix(r.URL.Path, "/drafts/")
-		if o.owners[id] != actor {
+		if o.owners[id] != actor || o.readIDs[id] {
 			reject(http.StatusForbidden)
 			return
 		}
+		o.readIDs[id] = true
 		o.reads[actor]++
 		_ = json.NewEncoder(w).Encode(map[string]string{"state": "owned"})
 	default:
@@ -112,7 +114,7 @@ func TestRQ4AuthenticatedDraftLedger(t *testing.T) {
 		Name: "RQ4 synthetic authenticated drafts", BaseURL: server.URL,
 		Users: 2, Duration: "2s", MaxRPS: 30, Timeout: "1s", P95LimitMS: 2000,
 		MaxErrorRate: 0, MinSamplesPerStep: 1, PerVUCookieEnvPrefix: "DAMO_RQ4_SESSION_",
-		Data: &config.DataSource{File: csv, Mode: config.DataModeUniquePerVU},
+		Data:  &config.DataSource{File: csv, Mode: config.DataModeUniquePerVU},
 		Steps: []config.Step{
 			{Name: "create", Method: http.MethodPost, Path: "/drafts", Headers: headers, ExpectedStatus: []int{201}, Extract: map[string]config.Extract{"draft_id": {JSONPointer: "/id"}}},
 			{Name: "read", Method: http.MethodGet, Path: "/drafts/{{draft_id}}", Headers: headers, ExpectedStatus: []int{200}, JSONAssertions: map[string]string{"/state": "owned"}},
