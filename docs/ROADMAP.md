@@ -296,6 +296,24 @@ These must not block the safe, useful HTTP capacity product.
 - [ ] **A-06:** Local web UI for charts, workflow design and report history with the same safety/evidence rules as the CLI.
 - [ ] **A-07:** Automated scenario suggestions and natural-language explanations as optional assistance, without automatic authority to execute traffic or certify results.
 
+### Session Replay and continuous performance Watchers (proposed)
+
+See the [proposed design and acceptance fixtures](SESSION_REPLAY_WATCHERS.md).
+These are post-core extensions, not implemented capabilities or changes to the
+RQ priority. Unrelated runtime implementation remains gated by ADR 0181.
+A-01 through A-03 retain their existing scope and are prerequisites for the
+appropriate browser slices below; the offline Watcher slices are independently
+deliverable from existing validated reports.
+
+- [ ] **A-08:** Compile an explicitly recorded, sanitized browser journey into a reviewable scenario-v1 draft using the native HTTP scenario validator. Preserve coverage gaps, dependency and timing review, independent identities, fresh authorization and existing traffic limits. **Verify:** synthetic auth/dynamic-ID fixture, independent server ledger, secret-marker tests, incomplete capture rejection and zero traffic on import.
+- [ ] **A-09:** Create versioned performance baselines from multiple comparable validated run/campaign repetitions, retaining exact evidence IDs, workload/environment controls, units, policy and explicit baseline revisions. **Verify:** deterministic replay, strict input validation, missing evidence and mismatched control rejection; no silent rebaselining.
+- [ ] **A-10:** Implement a deterministic offline Watcher evaluator for request/journey latency, errors, useful throughput and optional recovery/resource observations. Capacity regression requires comparable capacity campaigns, not low-rate probes. **Verify:** stable, injected regression, degraded generator, network-path and insufficient-evidence fixtures; reproducible verdicts and no unsupported target attribution.
+- [ ] **A-11:** Add opt-in bounded scheduled read-only journey checks with explicit target authorization scope/expiry, per-target budgets, non-overlap, cancellation, backoff, stop control and bounded history. **Verify:** loopback scheduling, restart, expiry and cancellation tests; no hidden traffic, writes or automatic stress tests.
+- [ ] **A-12:** Attach declared deployment/revision events to comparable Watcher evidence; add alert deduplication, recovery/hysteresis and optional CI/CD integration. **Verify:** controlled before/after fixtures, missing revision evidence, repeated alerts and no automatic deployment or rollback.
+- [ ] **A-13:** Correlate optional host/application telemetry with Watcher windows and provide evidence-linked diagnostic explanations; optional AI is downstream of deterministic verdicts and cannot execute traffic or certify capacity. **Verify:** aligned and missing telemetry, conflicting hypotheses, and generator-versus-target fault controls.
+- [ ] **A-14:** Integrate local session timeline, reviewed scenario drafts, baseline history and Watcher outcomes into the CLI and optional loopback-only dashboard. **Verify:** offline inert visual replay, local artifact retention/deletion, secret-safe export and an end-to-end synthetic recording-to-regression lab. Real-user production capture is out of scope pending a separate privacy/security review.
+
+
 ## 11. Validation matrix â€” tests that must exist before capacity claims
 
 | Fixture / experimental condition | Main failure to detect | Expected evidence or verdict | Required gate |
