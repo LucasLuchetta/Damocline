@@ -40,6 +40,12 @@ regardless of that tolerance; incomplete status reconciliation is
 `NOT_ASSESSABLE`. Missing server p95 alone remains non-blocking for count/status
 verification (for example in `combined` logs). Only an overall `MATCH` exits 0;
 `MISMATCH` and `NOT_ASSESSABLE` exit 1 so CI cannot approve uncertain evidence.
+Both CSV placeholders and extracted-value route templates are supported. If an
+in-window entry matches multiple distinct scenario route patterns, the affected
+routes are not assessable; an independently attributable contradiction still
+produces `MISMATCH`. All five HTTP status classes are compared. A p95 gap
+within the one-sided tolerance does not establish a network, proxy or server
+root cause.
 
 ## 2. k6 comparison
 
