@@ -77,9 +77,12 @@ func transientServer(slowFor, slow time.Duration, growing bool) *httptest.Server
 
 func settlingScenario(t *testing.T, target string) config.Validated {
 	t.Helper()
+	// This fixture targets request-p95 settling. Keep its request limit below the
+	// 200 ms transient, but give completed journeys a separate bound because
+	// journey timing also includes scheduling and admission overhead.
 	v, err := config.Parse(config.Scenario{
 		Name: "settling", BaseURL: target, Users: 3, Duration: "10s", Timeout: "2s", MaxRPS: 100,
-		P95LimitMS: 120, MaxErrorRate: 0.1, WindowDuration: "2.5s",
+		P95LimitMS: 120, JourneyP95LimitMS: 250, MaxErrorRate: 0.1, WindowDuration: "2.5s",
 		Steps: []config.Step{{Name: "request", Method: http.MethodGet, Path: "/"}},
 	}, config.Options{Authorized: true})
 	if err != nil {
@@ -98,8 +101,10 @@ func TestStartupTransientFailsShortWarmupButSettlesWithWindowedWarmup(t *testing
 	if testing.Short() {
 		t.Skip("real-engine campaign")
 	}
+	// Keep these real-time engine campaigns serial. Concurrent campaigns share
+	// host CPU and scheduler resources, which can alter the settling windows
+	// this test is meant to observe.
 	t.Run("fixed short warm-up judges the transient", func(t *testing.T) {
-		t.Parallel()
 		server := transientServer(5*time.Second, 200*time.Millisecond, false)
 		defer server.Close()
 		result, err := campaign.WithRunner(context.Background(), settlingScenario(t, server.URL), campaign.Options{
@@ -113,7 +118,6 @@ func TestStartupTransientFailsShortWarmupButSettlesWithWindowedWarmup(t *testing
 		}
 	})
 	t.Run("settled warm-up", func(t *testing.T) {
-		t.Parallel()
 		server := transientServer(3*time.Second, 200*time.Millisecond, false)
 		defer server.Close()
 		policy := campaign.WarmupSettlingPolicy{WindowSeconds: 2, TolerancePercent: 50, ToleranceMS: 20, ConsecutiveStable: 2, MinimumSamples: 20}
@@ -124,10 +128,17 @@ func TestStartupTransientFailsShortWarmupButSettlesWithWindowedWarmup(t *testing
 			t.Fatal(err)
 		}
 		if result.Outcome != "PASS" || result.WarmupSettling == nil || *result.WarmupSettling != policy {
-			for _, ph := range result.Trials[0].Phases {
-				t.Logf("%s %s %s %s %s", ph.Name, ph.EvidenceState, ph.Reason, ph.Stability, ph.Run.Outcome)
+			for _, trial := range result.Trials {
+				t.Logf("trial=%d outcome=%s abort_reason=%q", trial.Number, trial.Outcome, trial.AbortReason)
+				for _, ph := range trial.Phases {
+					if ph.Settling == nil {
+						t.Logf("phase=%s evidence=%s reason=%q stability=%s run=%s p95=%.3f errors=%.4f warnings=%v windows=%+v settling=<not assessed>", ph.Name, ph.EvidenceState, ph.Reason, ph.Stability, ph.Run.Outcome, ph.Run.Metrics.P95MS, ph.Run.ErrorsRate, ph.Run.Warnings, ph.Run.Windows)
+						continue
+					}
+					t.Logf("phase=%s evidence=%s reason=%q stability=%s run=%s p95=%.3f errors=%.4f warnings=%v windows=%+v settling=%+v", ph.Name, ph.EvidenceState, ph.Reason, ph.Stability, ph.Run.Outcome, ph.Run.Metrics.P95MS, ph.Run.ErrorsRate, ph.Run.Warnings, ph.Run.Windows, *ph.Settling)
+				}
 			}
-			t.Fatalf("settled campaign did not pass: %s", result.Outcome)
+			t.Fatalf("settled campaign did not pass: outcome=%s notes=%q", result.Outcome, result.Notes)
 		}
 		first := result.Trials[0].Phases[0]
 		if first.Name != "warmup" || first.Settling == nil || first.Settling.State != campaign.SettlingStabilized || *first.Settling.StabilizedAfterSeconds < 2 {
@@ -142,7 +153,6 @@ func TestStartupTransientFailsShortWarmupButSettlesWithWindowedWarmup(t *testing
 		}
 	})
 	t.Run("never settles", func(t *testing.T) {
-		t.Parallel()
 		server := transientServer(0, 0, true)
 		defer server.Close()
 		policy := campaign.WarmupSettlingPolicy{WindowSeconds: 2, TolerancePercent: 10, ToleranceMS: 5, ConsecutiveStable: 2, MinimumSamples: 20}
