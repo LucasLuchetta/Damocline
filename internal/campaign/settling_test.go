@@ -129,10 +129,10 @@ func TestStartupTransientFailsShortWarmupButSettlesWithWindowedWarmup(t *testing
 				t.Logf("trial=%d outcome=%s abort_reason=%q", trial.Number, trial.Outcome, trial.AbortReason)
 				for _, ph := range trial.Phases {
 					if ph.Settling == nil {
-						t.Logf("phase=%s evidence=%s reason=%q stability=%s run=%s settling=<not assessed>", ph.Name, ph.EvidenceState, ph.Reason, ph.Stability, ph.Run.Outcome)
+						t.Logf("phase=%s evidence=%s reason=%q stability=%s run=%s p95=%.3f errors=%.4f warnings=%v windows=%+v settling=<not assessed>", ph.Name, ph.EvidenceState, ph.Reason, ph.Stability, ph.Run.Outcome, ph.Run.Metrics.P95MS, ph.Run.ErrorsRate, ph.Run.Warnings, ph.Run.Windows)
 						continue
 					}
-					t.Logf("phase=%s evidence=%s reason=%q stability=%s run=%s settling=%+v", ph.Name, ph.EvidenceState, ph.Reason, ph.Stability, ph.Run.Outcome, *ph.Settling)
+					t.Logf("phase=%s evidence=%s reason=%q stability=%s run=%s p95=%.3f errors=%.4f warnings=%v windows=%+v settling=%+v", ph.Name, ph.EvidenceState, ph.Reason, ph.Stability, ph.Run.Outcome, ph.Run.Metrics.P95MS, ph.Run.ErrorsRate, ph.Run.Warnings, ph.Run.Windows, *ph.Settling)
 				}
 			}
 			t.Fatalf("settled campaign did not pass: outcome=%s notes=%q", result.Outcome, result.Notes)
