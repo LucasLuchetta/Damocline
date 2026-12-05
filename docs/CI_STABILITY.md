@@ -22,6 +22,15 @@ CI must separate a real regression from an intermittent test. A red run on
 `internal/cli` and `internal/generatorhealth` with `-count=N` on Linux and
 Windows and uploads the logs of any failing package as an artifact.
 
+For the full RQ-1 race criterion, manually dispatch
+`.github/workflows/rq1-race-qualification.yml` on the intended master revision.
+It runs `go test -race -count=3 -timeout=100m -json ./...` on Linux and Windows
+with fail-fast disabled. The artifacts retain the exact commit, Go version,
+CGO/OS/architecture and JSON test event stream even on failure. No retry or
+partial green run qualifies the criterion. This workflow is separate from the
+nightly focused flake hunt and does not replace the twenty consecutive full
+master CI runs or establish representative application capacity.
+
 Locally:
 
 ```sh
