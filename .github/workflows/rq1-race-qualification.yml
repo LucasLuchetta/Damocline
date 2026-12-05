@@ -1,7 +1,7 @@
 name: rq1-race-qualification
 
 # Explicit on-demand qualification; not a replacement for the regular CI.
-# Separate invocations keep each repetition's exit status and log independent.
+# Use the exact RQ-1 command so repeated tests also exercise in-process state.
 on:
   workflow_dispatch:
 
@@ -23,25 +23,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Run three uncached full race suites
+      - name: Run full race suite three times per package
         shell: bash
         run: |
           mkdir -p rq1-logs
           git rev-parse HEAD > rq1-logs/commit.txt
           go version > rq1-logs/go-version.txt
           go env GOOS GOARCH CGO_ENABLED > rq1-logs/environment.txt
-          status=0
-          for i in 1 2 3; do
-            if go test -race -count=1 -timeout=30m ./... > "rq1-logs/run-$i.log" 2>&1; then
-              printf 'run %s PASS\n' "$i" >> rq1-logs/results.txt
-            else
-              printf 'run %s FAIL\n' "$i" >> rq1-logs/results.txt
-              echo "::error::Race repetition $i failed; see evidence artifact."
-              status=1
-            fi
-          done
-          cat rq1-logs/results.txt
-          exit "$status"
+          set -o pipefail
+          go test -race -count=3 -timeout=100m -json ./... | tee rq1-logs/race.jsonl
       - name: Archive all repetition evidence
         if: always()
         uses: actions/upload-artifact@v4
