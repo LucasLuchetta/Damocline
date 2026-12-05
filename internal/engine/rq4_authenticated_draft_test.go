@@ -114,7 +114,7 @@ func TestRQ4AuthenticatedDraftLedger(t *testing.T) {
 		Name: "RQ4 synthetic authenticated drafts", BaseURL: server.URL,
 		Users: 2, Duration: "2s", MaxRPS: 30, Timeout: "1s", P95LimitMS: 2000,
 		MaxErrorRate: 0, MinSamplesPerStep: 1, PerVUCookieEnvPrefix: "DAMO_RQ4_SESSION_",
-		Data:  &config.DataSource{File: csv, Mode: config.DataModeUniquePerVU},
+		Data: &config.DataSource{File: csv, Mode: config.DataModeUniquePerVU},
 		Steps: []config.Step{
 			{Name: "create", Method: http.MethodPost, Path: "/drafts", Headers: headers, ExpectedStatus: []int{201}, Extract: map[string]config.Extract{"draft_id": {JSONPointer: "/id"}}},
 			{Name: "read", Method: http.MethodGet, Path: "/drafts/{{draft_id}}", Headers: headers, ExpectedStatus: []int{200}, JSONAssertions: map[string]string{"/state": "owned"}},
