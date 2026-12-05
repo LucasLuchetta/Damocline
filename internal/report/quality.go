@@ -105,6 +105,9 @@ func AssessQuality(r Result) *Quality {
 	if r.Metrics.RequestConstructionFailures > 0 {
 		invalidate("One or more generated requests were rejected locally before delivery.")
 	}
+	if !ValidWindowLatencyTails(r) {
+		invalidate("Window latency-tail evidence is inconsistent with its schema, thresholds or metric ledgers.")
+	}
 	if !ValidEnvelope(r) {
 		invalidate("Load-envelope evidence is malformed, exceeds its ceilings or is not allowed by the report schema.")
 	}
