@@ -15,6 +15,10 @@
   deterministic Python stdlib self-tests (Linux CI), a starter scenario, and
   a two-machine Ubuntu-target/Windows-generator validation protocol. The
   fixture itself does not establish representative application capacity.
+- Add a bounded WordPress and MariaDB lab baseline that compares a published
+  post read in Damocline and k6 against independent Apache access logs. Keep
+  disposable credentials out of captured command errors and timeouts.
+
 
 
 - Require complete, workload-matched k6 checks before `compare-external`
