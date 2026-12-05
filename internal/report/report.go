@@ -618,6 +618,7 @@ type ProfileResult struct {
 }
 type WindowResult struct {
 	LatencyTail *WindowLatencyTail `json:"latency_tail,omitempty"`
+
 	StartSeconds float64        `json:"start_seconds"`
 	EndSeconds   float64        `json:"end_seconds"`
 	Metrics      MetricSet      `json:"metrics"`
