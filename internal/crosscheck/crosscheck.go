@@ -298,7 +298,7 @@ func checkStep(m *matcher, o Options) StepCheck {
 		if c := e.Status / 100; c >= 1 && c <= 5 {
 			server[c]++
 		}
-		if e.DurationMS >= 0 {
+		if validDuration(e.DurationMS) {
 			durations = append(durations, e.DurationMS)
 		}
 	}
@@ -350,8 +350,8 @@ func durationCheck(m *matcher, durations []float64, o Options) MetricCheck {
 	case len(m.steps) != 1:
 		c.Explanation = "Several steps share this method and path; per-step client p95 values cannot be pooled."
 		return c
-	case len(m.hits) == 0 || len(durations) < len(m.hits)/2+1:
-		c.Explanation = "The log does not carry a server-side duration for most matching entries."
+	case len(m.hits) == 0 || len(durations) != len(m.hits):
+		c.Explanation = "The log does not carry a valid server-side duration for every matching entry; the missing observations may bias p95."
 		return c
 	case m.steps[0].Metrics.Total == 0:
 		c.Explanation = "Damocline recorded no requests for this step."
