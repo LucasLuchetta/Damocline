@@ -1550,6 +1550,14 @@ func TestObservationWindowsExposeLateSLOBreach(t *testing.T) {
 	if len(r.Windows) < 2 || r.Outcome != "FAIL" || len(r.Windows[0].Steps) != 1 || len(r.Windows[1].Steps) != 1 {
 		t.Fatalf("late window degradation was not visible: %+v", r)
 	}
+	if !report.ValidWindowLatencyTails(r) {
+		t.Fatal("window latency tail accounting did not reconcile")
+	}
+	for _, window := range r.Windows {
+		if window.LatencyTail == nil || window.LatencyTail.Requests.ThresholdMS != 20 || window.LatencyTail.Journeys.ThresholdMS != 20 {
+			t.Fatalf("missing configured threshold evidence: %+v", window.LatencyTail)
+		}
+	}
 	if r.Windows[0].Steps[0].Name != "page" || r.Windows[1].Steps[0].Metrics.Total == 0 {
 		t.Fatalf("per-step window evidence was not retained: %+v", r.Windows)
 	}
