@@ -100,7 +100,11 @@ reconciles two clients with independent server logs on one Docker host.
 
 **Status:** `IN_PROGRESS` — repetition-level p95 verdicts exist
 ([ADR 0177](adr/0177-robust-p95-verdict-and-repetition-independence.md));
-block-level methods and their validation are incomplete.
+block-level methods and their validation are incomplete. An experimental
+[independent-block tail interval](RQ5_BLOCK_TAIL.md) bounds the mean fraction
+of completed observations exceeding a fixed threshold without assuming
+independence within equal-sized blocks. Its simulation tests do not establish
+independence of real campaign blocks, and it is not wired into capacity verdicts.
 
 - [ ] Capacity verdicts use intervals computed at block or repetition level,
       not over individually autocorrelated requests.
