@@ -197,7 +197,7 @@ func Compare(run report.Result, log ParseResult, format string, o Options) (Resu
 		hit.hits = append(hit.hits, e)
 	}
 
-	inWindow, expected := 0, 0
+	inWindow, expected := ambiguous, 0
 	for _, m := range ms {
 		inWindow += len(m.hits)
 		for _, s := range m.steps {
