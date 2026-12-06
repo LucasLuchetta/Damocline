@@ -98,6 +98,11 @@ func validateRunMetricCounters(raw json.RawMessage, path string) error {
 			if err := json.Unmarshal(value, &window); err != nil || window == nil {
 				return fmt.Errorf("%s must be an object", windowPath)
 			}
+			if tail, present := window["latency_tail"]; present {
+				if err := validateWindowTailFields(tail, schemaVersion, windowPath+".latency_tail"); err != nil {
+					return err
+				}
+			}
 			for _, key := range []string{"metrics", "journeys"} {
 				metric, present := window[key]
 				if key == "journeys" && schemaVersion < 22 {
@@ -337,6 +342,32 @@ func validateClaimedCPUFields(raw json.RawMessage, schema int, path string) erro
 			if !present || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 				return fmt.Errorf("%s claims %s but omits required %s; absence cannot be interpreted as measured zero", path, source.flag, name)
 			}
+		}
+	}
+	return nil
+}
+
+func validateWindowTailFields(raw json.RawMessage, schema int, path string) error {
+	if schema < WindowLatencyTailSchemaVersion {
+		return fmt.Errorf("%s is not allowed by this schema", path)
+	}
+	var tail map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &tail); err != nil || tail == nil {
+		return fmt.Errorf("%s must be an object when present", path)
+	}
+	for _, scope := range []string{"requests", "journeys"} {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(tail[scope], &fields); err != nil || fields == nil {
+			return fmt.Errorf("%s.%s must be an object", path, scope)
+		}
+		for _, key := range []string{"samples", "exceedances", "failures", "cancelled"} {
+			if _, ok := parseJSONCounter(fields[key]); !ok {
+				return fmt.Errorf("%s.%s.%s must be an explicit non-negative integer counter", path, scope, key)
+			}
+		}
+		var threshold float64
+		if err := json.Unmarshal(fields["threshold_ms"], &threshold); err != nil || !validTailThreshold(threshold) {
+			return fmt.Errorf("%s.%s.threshold_ms must be a positive finite threshold", path, scope)
 		}
 	}
 	return nil
