@@ -13,9 +13,13 @@ import (
 func closedReplayFixture() explorer.Result {
 	metrics := report.MetricSet{Total: 25, Success: 25, P95MS: 50}
 	run := report.Result{
-		SchemaVersion: report.CurrentSchemaVersion, Name: "closed-reference",
-		Target: "http://127.0.0.1:18080", Outcome: "PASS",
-		StartedAt: "2026-01-01T00:00:00Z", ElapsedSeconds: 30, ObservationSeconds: 30,
+		SchemaVersion:      report.CurrentSchemaVersion,
+		Name:               "closed-reference",
+		Target:             "http://127.0.0.1:18080",
+		Outcome:            "PASS",
+		StartedAt:          "2026-01-01T00:00:00Z",
+		ElapsedSeconds:     30,
+		ObservationSeconds: 30,
 		Config: report.RunConfig{Mode: "closed", Users: 20, Duration: "30s", WorkloadFingerprint: "fixture",
 			MaxRPS: 100, P95LimitMS: 100, MaxErrorRate: 0.01, MinSamplesPerStep: 1},
 		Metrics: metrics, Journeys: metrics, Steps: []report.StepResult{{Name: "read", Metrics: metrics}},
