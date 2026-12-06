@@ -56,7 +56,7 @@ func assessRepetitionTails(runs []Result, expected int, assess func(Result) *Qua
 		previousStart = start
 		previousEnd = start.Add(time.Duration(run.ElapsedSeconds * float64(time.Second)))
 		if run.Target == "" || run.Target != first.Target || run.Config.WorkloadFingerprint == "" ||
-			!reflect.DeepEqual(run.Config, first.Config) || run.GeneratorIdentity != first.GeneratorIdentity ||
+			!reflect.DeepEqual(run.Config, first.Config) || !SameGeneratorEnvelope(run, first) ||
 			run.ObservationSeconds != first.ObservationSeconds {
 			out.Reason = "Repetitions do not share the same workload, target, generator identity and observation design."
 			return out
@@ -98,6 +98,20 @@ func assessRepetitionTails(runs []Result, expected int, assess func(Result) *Qua
 		out.Reason = "The conditional 95% bounds do not establish both 5% tail budgets."
 	}
 	return out
+}
+
+// SameGeneratorEnvelope compares generator identity and effective CPU
+// entitlement, not transient utilization. Missing runtime evidence cannot
+// establish equivalence between native runs.
+func SameGeneratorEnvelope(a, b Result) bool {
+	if a.Generator == nil || b.Generator == nil || a.GeneratorIdentity != b.GeneratorIdentity {
+		return false
+	}
+	x, y := a.Generator, b.Generator
+	return x.CPUCapacityKnown && y.CPUCapacityKnown && x.CPUCapacityCores > 0 &&
+		x.CPUCapacityCores == y.CPUCapacityCores && x.CPUCapacitySource != "" &&
+		x.CPUCapacitySource == y.CPUCapacitySource && x.GOMAXPROCS > 0 && x.GOMAXPROCS == y.GOMAXPROCS &&
+		x.LogicalCPUs > 0 && x.LogicalCPUs == y.LogicalCPUs
 }
 
 func repetitionWindowTails(run Result) (statistics.TailBlock, statistics.TailBlock, bool) {

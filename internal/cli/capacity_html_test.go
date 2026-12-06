@@ -182,3 +182,11 @@ func TestLegacyPositiveStateDoesNotApproveCapacity(t *testing.T) {
 		t.Fatal("legacy positive state is not statistical qualification")
 	}
 }
+
+func TestExecutiveFailureCannotExtrapolateDemand(t *testing.T) {
+	in := syntheticHTMLInput("failing")
+	in.Assessment.Demand.TargetUsers = in.Assessment.Demand.TestedUsers + 1
+	if executiveOutcome(in.Assessment) != outcomeInsufficient {
+		t.Fatal("a breach at a different load cannot decide the exact demand")
+	}
+}

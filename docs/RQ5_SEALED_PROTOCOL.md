@@ -129,3 +129,5 @@ boundary for the original diagnostic, and the 85/86 and 436/437 joint
 objective boundaries using the actual interval implementation. The complete
 native campaign replay and CLI require hosted CI and independent field
 validation. No RQ-5 MET claim is made.
+
+Every required phase must have valid recorded and recomputed measurement quality, no unresolved transport events, and the same generator identity and effective CPU entitlement as its observation. Observation repetitions must retain that envelope across campaigns. A closed-loop campaign also passes the native offline audit with consistent workload and generator identity before entering the statistical gate.

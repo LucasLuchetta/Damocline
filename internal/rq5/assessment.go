@@ -273,6 +273,17 @@ func matchesObservation(p Protocol, run report.Result) bool {
 		c.MaxErrorRate == p.MaxErrorRate && (p.Mode != "arrival" || c.ArrivalRate == p.Level)
 }
 
+// nativeRequiredPhaseQualified checks persisted and recomputed evidence at
+// every required phase, not only the observations used by the statistics.
+func nativeRequiredPhaseQualified(run, observation report.Result) bool {
+	if run.Quality == nil || run.Quality.State != report.QualityValid ||
+		report.AssessQuality(run).State != report.QualityValid ||
+		report.GeneratorCapacityIssue(run) != "" || !report.SameGeneratorEnvelope(run, observation) {
+		return false
+	}
+	return !hasUnresolvedTransport(run)
+}
+
 func decodeCampaign(p Protocol, raw []byte) (campaignEvidence, error) {
 	if err := jsonartifact.RejectDuplicateKeys(raw); err != nil {
 		return campaignEvidence{}, err
@@ -324,6 +335,12 @@ func decodeArrival(p Protocol, raw []byte) (campaignEvidence, error) {
 		}
 		if count != 1 {
 			out.passed = false
+		} else {
+			for _, phase := range trial.Phases {
+				if phase.Name != "warmup" && !nativeRequiredPhaseQualified(phase.Run, t.observation) {
+					out.passed = false
+				}
+			}
 		}
 		out.trials = append(out.trials, t)
 	}
@@ -349,7 +366,10 @@ func decodeClosed(p Protocol, raw []byte) (campaignEvidence, error) {
 	if err != nil {
 		return campaignEvidence{}, err
 	}
-	out := campaignEvidence{passed: native.ObservedState == "OBSERVED_EXACT_TARGET_PASS"}
+	audit := capacityplan.AuditCampaign(saved)
+	out := campaignEvidence{passed: native.ObservedState == "OBSERVED_EXACT_TARGET_PASS" &&
+		audit.State == "OBSERVED_PASS_ONLY" && audit.MeasurementQuality == report.QualityValid &&
+		audit.IdentityStatus == "CONSISTENT" && audit.GeneratorRuntimeStatus == "CONSISTENT" && audit.GeneratorCapacityStatus == "CONSISTENT"}
 	for _, trial := range saved.Trials {
 		t := trialEvidence{id: trial.RunID}
 		if trial.Outcome != "PASS" {
@@ -365,6 +385,12 @@ func decodeClosed(p Protocol, raw []byte) (campaignEvidence, error) {
 		}
 		if count != 1 {
 			out.passed = false
+		} else {
+			for _, phase := range trial.Phases {
+				if phase.Name != "warmup" && !nativeRequiredPhaseQualified(phase.Run, t.observation) {
+					out.passed = false
+				}
+			}
 		}
 		out.trials = append(out.trials, t)
 	}
