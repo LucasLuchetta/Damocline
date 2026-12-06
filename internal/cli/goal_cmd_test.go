@@ -128,7 +128,7 @@ func TestGoalCommandUsesSavedExploreWithoutGeneratingTraffic(t *testing.T) {
 	if exit != 0 {
 		t.Fatalf("exit %d: %s", exit, errOut.String())
 	}
-	for _, want := range []string{"DEMAND TO VALIDATE: 30", "SHORT_TRIAL_TARGET_PASSED", "not a certified server limit", "No load was generated", "upgrade is NOT justified"} {
+	for _, want := range []string{"DEMAND TO VALIDATE: 30", "INSUFFICIENT_EVIDENCE", "not a certified server limit", "No load was generated", "upgrade is NOT justified"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("expected %q: %s", want, out.String())
 		}

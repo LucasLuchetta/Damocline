@@ -364,7 +364,7 @@ func AssessConfirmations(protocol CapacityProtocol, exploration []campaign.Resul
 	}
 	out.ConfirmedPassingCampaigns = passCount
 	out.ObservedFailingCampaigns = failCount
-	if allPass {
+	if confirmationDecisionSupported(allPass, measurementQualified, protocol.FirstFailingUsers > 0, allFail) {
 		planningUsers := int(math.Floor(float64(protocol.CandidateUsers) * (1 - protocol.ReservePercent/100)))
 		marginUsers := planningUsers - out.DemandUsers
 		out.ConditionalPlanningUsers = &planningUsers
@@ -383,8 +383,10 @@ func AssessConfirmations(protocol CapacityProtocol, exploration []campaign.Resul
 			addFinding("The predeclared failing level lacks a valid observed breach in at least one separate failure campaign; capacity decision remains inconclusive.")
 		}
 	}
-	if allPass && measurementQualified {
+	if confirmationDecisionSupported(allPass, measurementQualified, protocol.FirstFailingUsers > 0, allFail) {
 		out.State = "OBSERVED_CONFIRMATIONS_PASS"
+	} else {
+		addFinding("No conditional planning level or margin is supported until all required confirmations and their measurement quality are established.")
 	}
 	if out.ConditionalPlanningUsers != nil && out.DemandUsers > *out.ConditionalPlanningUsers {
 		addFinding("Projected demand exceeds the reserve-adjusted conditional planning level; no extrapolation is made.")
@@ -394,6 +396,12 @@ func AssessConfirmations(protocol CapacityProtocol, exploration []campaign.Resul
 		out.OperationalDemandMarginUsers = &margin
 	}
 	return out, nil
+}
+
+// confirmationDecisionSupported prevents descriptive candidate SLO passes
+// from becoming a planning number while required evidence is degraded or missing.
+func confirmationDecisionSupported(allPass, measurementQualified, failureRequired, allFail bool) bool {
+	return allPass && measurementQualified && (!failureRequired || allFail)
 }
 
 func matchProtocolCampaign(p CapacityProtocol, c campaign.Result) error {

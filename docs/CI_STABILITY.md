@@ -24,6 +24,9 @@ Windows and uploads the logs of any failing package as an artifact.
 
 For the full RQ-1 race criterion, manually dispatch
 `.github/workflows/rq1-race-qualification.yml` on the intended master revision.
+The workflow also starts when its definition changes on `master`, so the
+merged revision is qualified once without a manual dispatch. Subsequent
+candidate revisions still require an exact-commit manual run.
 It runs `go test -race -count=3 -timeout=100m -json ./...` on Linux and Windows
 with fail-fast disabled. The artifacts retain the exact commit, Go version,
 CGO/OS/architecture and JSON test event stream even on failure. No retry or

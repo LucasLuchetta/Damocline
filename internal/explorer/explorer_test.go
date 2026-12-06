@@ -226,3 +226,19 @@ func TestOutOfRangeBusinessTargetNeverRaisesSafetyCeiling(t *testing.T) {
 		t.Fatalf("exceeded safety range: %v", counts)
 	}
 }
+
+func TestPassingGeneratorLimitedStageCannotEstablishCapacity(t *testing.T) {
+	v, err := config.Parse(config.Scenario{Name: "x", BaseURL: "https://example.com", Users: 1, Duration: "10s", MaxRPS: 100, P95LimitMS: 1000, Steps: []config.Step{{Name: "x", Path: "/"}}}, config.Options{Authorized: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := WithRunner(context.Background(), v, Options{MinUsers: 1, MaxUsers: 1, Repeats: 2, StageDuration: 10 * time.Second}, func(_ context.Context, run config.Validated) report.Result {
+		return report.Result{Outcome: "PASS", SchemaVersion: 3, ElapsedSeconds: 10, ObservationSeconds: 10,
+			Config: report.RunConfig{Users: run.Scenario.Users, Mode: "closed", MaxRPS: 100}, Metrics: report.MetricSet{Total: 100, Success: 100},
+			Generator: &generatorhealth.Summary{Samples: 4, GoCPUValid: true, GoCPUUtilizationRatio: 0.95,
+				ProcessSamples: 4, ProcessCPUSamples: 3, ProcessCPUValid: true, PeakProcessRSSBytes: 1024}}
+	})
+	if err != nil || r.Outcome != "INCONCLUSIVE" || r.HighestPassingUsers != nil || r.FirstFailingUsers != nil || r.Reason == "" {
+		t.Fatalf("generator-limited pass produced a positive stage claim: %+v err=%v", r, err)
+	}
+}
