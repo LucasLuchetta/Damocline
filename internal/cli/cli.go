@@ -76,6 +76,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return planCmd(args[1:], stdout, stderr)
 	case "audit":
 		return auditCmd(args[1:], stdout, stderr)
+	case "rq5":
+		return rq5Cmd(args[1:], stdout, stderr)
 	case "capacity":
 		return capacityCmd(args[1:], stdout, stderr)
 	case "crosscheck":
@@ -139,6 +141,8 @@ Usage:
 	  damocline plan --campaign campaign.json --peak-users 20 [--growth-percent 25] [--reserve-percent 20]
 	damocline audit --campaign campaign.json [--campaign higher-level.json] [--peak-users 20] [--growth-percent 25] [--reserve-percent 20] [--out assessment.json]
 	  damocline protocol seal --file protocol-draft.json --out reports/protocol.json
+	  damocline rq5 seal --file rq5-draft.json --out rq5-sealed.json
+	  damocline rq5 assess --protocol rq5-sealed.json --campaign campaign1.json --campaign campaign2.json --out rq5-assessment.json
 	  damocline protocol assess --file reports/protocol.json --confirmation-campaign reports/confirm-1.json --confirmation-campaign reports/confirm-2.json [--markdown reports/capacity.md --bundle reports/reproduction.json]
   damocline run --config scenario.json --authorized [--calibration reports/reference.json --require-calibration] [--app-metrics-endpoint https://app.example.com/metrics --app-metrics-interval 10s] [--out reports/run.json]
   damocline run --config lab.json --authorized --extended-envelope --extended-load-authorized --target-class lab|staging --calibration reports/reference.json --require-calibration [--max-generator-cpu-percent 70]
