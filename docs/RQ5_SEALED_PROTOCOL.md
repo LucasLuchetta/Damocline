@@ -1,16 +1,19 @@
 # RQ-5: Sealed multi-campaign qualification gate
 
-Status: code under review; integrated and representative validation pending.
+Status: joint-objective gate under review; integrated and representative validation pending.
 This is a separate offline qualification screen, not a release certificate.
 
 A native campaign accepts at most five repetitions. Five perfect
 independent repetitions give a conditional 95% marginal upper bound of
-52.18% on the mean exceedance fraction. At least 72 perfect independent
-repetitions are needed to put that bound strictly below 5%. For example,
-15 campaigns of five repetitions yield 75 candidate repetitions; these
-are independent units only if the experimental design really supports
-independence between every repetition (including repetitions in one
-campaign). If entire campaigns are the independent units, this protocol
+52.18% on the mean exceedance fraction. At least 72 perfect independent repetitions are needed for that original
+marginal diagnostic. Assessment schema v2 additionally requires four joint
+one-sided bounds, covering request/journey latency and request/journey
+error fractions. Each uses alpha=0.0125, giving at least 95% joint coverage
+by the union bound. Even with zero observed events, at least 86 independent
+repetitions are needed for a 5% budget and 437 for a 1% budget. These are
+mathematical best-case minima, not a recommended sample size. Repetitions
+are independent units only if the experimental design supports independence
+between every repetition (including repetitions in one campaign). If entire campaigns are the independent units, this protocol
 must not be used to treat their individual trials as independent.
 
 ## Workflow
@@ -36,7 +39,7 @@ revision identifiers, target and native configuration.
   "request_p95_ms": 100,
   "journey_p95_ms": 150,
   "max_error_rate": 0.01,
-  "campaigns": 15,
+  "campaigns": 88,
   "repetitions_per_campaign": 5,
   "minimum_gap": "10s",
   "reset_protocol": "Document the state reset and isolation of every trial, including external dependencies."
@@ -53,11 +56,15 @@ damocline rq5 seal --file rq5-draft.json --out rq5-sealed.json
 # non-passing ones. Use the same full native campaign schedule and controls.
 # Supply every --campaign in chronological execution order:
 damocline rq5 assess --protocol rq5-sealed.json \
-  --campaign c01.json --campaign c02.json ... --campaign c15.json \
+  --campaign c01.json --campaign c02.json ... --campaign c88.json \
   --out rq5-assessment.json
 ```
 
 The ellipsis is a documentation placeholder; explicitly list all files.
+The illustrative 88 x 5 design (440 repetitions) is only sufficient in
+the all-zero best case for the 1% error budget. The 64 MiB evidence limit,
+nonzero failure/latency fractions or a tighter budget can make this design
+inconclusive; do not drop runs or loosen objectives to obtain approval.
 Set the native cooldown to satisfy the declared inter-trial gap and
 enforce the same gap across campaigns. A local seal records the count,
 target, identity, load, observation/window duration, key objectives and
@@ -78,10 +85,16 @@ replaced evidence. Reset compliance is not independently attested.
 - Native phase timestamps must be after the seal, chronological and
   nonoverlapping, with the declared gap between trials. A 1 ms tolerance
   covers the persisted elapsed-time rounding, not experimental dependence.
-- Both marginal upper bounds must be strictly below 5%. Each has a
-  one-sided 2.5% error budget; the union bound gives at least 95% joint
-  one-sided coverage of the two means, conditional on independent
-  repetitions. This is not a simultaneous two-sided interval.
+- All four upper bounds must be strictly below their respective budgets:
+  5% for each latency tail and the sealed max_error_rate for each error
+  fraction. The observation-window completion population is used for all
+  four endpoints, with equal weight per repetition. The upper confidence
+  bounds use one-sided alpha=0.0125 each. The union bound gives at least 95%
+  joint one-sided coverage, conditional on independent repetitions. This
+  is not a simultaneous two-sided interval; outcomes inside a repetition
+  may be dependent. A zero budget cannot be established by finite samples.
+  The original marginal latency bounds remain diagnostic. A schema-v1
+  assessment's positive latency-only state does not establish v2 support.
 - The output is `CONDITIONAL_STATISTICAL_SUPPORT` or `INCONCLUSIVE`.
   The former only establishes the declared statistical screen under
   its assumptions, not production capacity, universal error budgets,
@@ -100,6 +113,7 @@ unchanged; the explicit RQ-5 gate is an additional qualification step.
 Deterministic regression cases cover changed seals, missing and repeated
 artifacts, repeated trial identities, mismatched designs/SLOs, pre-seal
 and overlapping phases, invalid native replay and the 71/72-repetition
-boundary using the actual interval implementation. The complete
+boundary for the original diagnostic, and the 85/86 and 436/437 joint
+objective boundaries using the actual interval implementation. The complete
 native campaign replay and CLI require hosted CI and independent field
 validation. No RQ-5 MET claim is made.
