@@ -111,7 +111,7 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 	out := Assessment{
 		SchemaVersion: 2, ProtocolID: p.ID, State: "INCONCLUSIVE", Campaigns: len(artifacts),
 		CapacityState: "INSUFFICIENT_EVIDENCE", Scope: p,
-		Demand: ExactDemand{Mode: p.Mode, Peak: p.Level, Target: p.Level},
+		Demand:       ExactDemand{Mode: p.Mode, Peak: p.Level, Target: p.Level},
 		SourceSHA256: []string{},
 		Limitations: []string{
 			"Local protocol seals and source digests do not authenticate producers, clocks or predeclaration.",
