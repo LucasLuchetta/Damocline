@@ -44,15 +44,16 @@ func assessRepetitionTails(runs []Result, expected int, assess func(Result) *Qua
 	first := runs[0]
 	requests := make([]statistics.TailBlock, 0, expected)
 	journeys := make([]statistics.TailBlock, 0, expected)
-	var previousEnd time.Time
+	var previousEnd, previousStart time.Time
 	for _, run := range runs {
 		start, err := time.Parse(time.RFC3339Nano, run.StartedAt)
-		if err != nil || run.ElapsedSeconds <= 0 || math.IsNaN(run.ElapsedSeconds) || math.IsInf(run.ElapsedSeconds, 0) ||
+		if err != nil || start.IsZero() || (!previousStart.IsZero() && !start.After(previousStart)) || run.ElapsedSeconds <= 0 || math.IsNaN(run.ElapsedSeconds) || math.IsInf(run.ElapsedSeconds, 0) ||
 			run.ElapsedSeconds >= float64(math.MaxInt64)/float64(time.Second) ||
 			(!previousEnd.IsZero() && start.Before(previousEnd.Add(-time.Millisecond))) {
 			out.Reason = "Observation repetitions have missing or overlapping time evidence."
 			return out
 		}
+		previousStart = start
 		previousEnd = start.Add(time.Duration(run.ElapsedSeconds * float64(time.Second)))
 		if run.Target == "" || run.Target != first.Target || run.Config.WorkloadFingerprint == "" ||
 			!reflect.DeepEqual(run.Config, first.Config) || run.GeneratorIdentity != first.GeneratorIdentity ||

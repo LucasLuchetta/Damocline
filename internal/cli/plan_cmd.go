@@ -41,6 +41,9 @@ func planCmd(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "Demand to validate: %d synthetic workload-equivalent active actors\n", result.TargetUsers)
 	fmt.Fprintf(stdout, "Repeated campaign base level: %d VUs\n", result.TestedUsers)
 	fmt.Fprintf(stdout, "EVIDENCE STATUS: %s\n", result.State)
+	if result.ObservedState != "" {
+		fmt.Fprintf(stdout, "OBSERVED STATUS: %s\n", result.ObservedState)
+	}
 	fmt.Fprintln(stdout, "\nEvidence and limitations:")
 	for _, finding := range result.Findings {
 		fmt.Fprintf(stdout, "  - %s\n", finding)

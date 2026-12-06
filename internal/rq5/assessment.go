@@ -20,6 +20,10 @@ type Assessment struct {
 	SchemaVersion int                              `json:"schema_version"`
 	ProtocolID    string                           `json:"protocol_id"`
 	State         string                           `json:"state"`
+	CapacityState string                           `json:"capacity_state"`
+	ObservedState string                           `json:"observed_state,omitempty"`
+	Scope         Protocol                         `json:"sealed_protocol"`
+	Demand        ExactDemand                      `json:"demand"`
 	Campaigns     int                              `json:"campaigns"`
 	Repetitions   int                              `json:"repetitions"`
 	SourceSHA256  []string                         `json:"source_sha256"`
@@ -41,8 +45,63 @@ type campaignEvidence struct {
 	passed bool
 }
 
+// ExactDemand binds a calculated business demand to the sealed load level.
+// Closed-loop actors and open-loop scheduled starts/s are never interchangeable.
+type ExactDemand struct {
+	Mode           string  `json:"mode"`
+	Peak           int     `json:"peak"`
+	GrowthPercent  float64 `json:"growth_percent"`
+	ReservePercent float64 `json:"reserve_percent"`
+	Target         int     `json:"target"`
+}
+
+// ResolveDemand validates the mode and requires the exact predeclared level.
+// Zero peak values mean the sealed level itself, without growth or reserve.
+func ResolveDemand(p Protocol, peakUsers, peakStarts int, growth, reserve float64) (ExactDemand, error) {
+	if err := Verify(p); err != nil {
+		return ExactDemand{}, err
+	}
+	d := ExactDemand{Mode: p.Mode, Peak: p.Level, Target: p.Level, GrowthPercent: growth, ReservePercent: reserve}
+	if peakUsers == 0 && peakStarts == 0 {
+		if growth != 0 || reserve != 0 {
+			return ExactDemand{}, errors.New("growth and reserve require an explicit peak demand")
+		}
+		return d, nil
+	}
+	var err error
+	switch {
+	case p.Mode == "closed" && peakUsers > 0 && peakStarts == 0:
+		d.Peak = peakUsers
+		d.Target, err = capacitygoal.EvaluatedUsers(capacitygoal.Goal{PeakUsers: peakUsers, GrowthPercent: growth, ReservePercent: reserve})
+	case p.Mode == "arrival" && peakStarts > 0 && peakUsers == 0:
+		d.Peak = peakStarts
+		d.Target, err = capacitygoal.EvaluatedJourneyStarts(capacitygoal.JourneyStartGoal{PeakStartsPerSecond: peakStarts, GrowthPercent: growth, ReservePercent: reserve})
+	default:
+		return ExactDemand{}, errors.New("peak demand units must match the sealed protocol mode")
+	}
+	if err != nil {
+		return ExactDemand{}, err
+	}
+	if d.Target != p.Level {
+		return ExactDemand{}, errors.New("calculated demand must equal the sealed exact level; no extrapolation is supported")
+	}
+	return d, nil
+}
+
 func Assess(p Protocol, artifacts [][]byte) (Assessment, error) {
 	return assess(p, artifacts, decodeCampaign)
+}
+
+func AssessForDemand(p Protocol, artifacts [][]byte, peakUsers, peakStarts int, growth, reserve float64) (Assessment, error) {
+	demand, err := ResolveDemand(p, peakUsers, peakStarts, growth, reserve)
+	if err != nil {
+		return Assessment{}, err
+	}
+	out, err := Assess(p, artifacts)
+	if err == nil {
+		out.Demand = demand
+	}
+	return out, err
 }
 
 func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campaignEvidence, error)) (Assessment, error) {
@@ -51,6 +110,8 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 	}
 	out := Assessment{
 		SchemaVersion: 2, ProtocolID: p.ID, State: "INCONCLUSIVE", Campaigns: len(artifacts),
+		CapacityState: "INSUFFICIENT_EVIDENCE", Scope: p,
+		Demand: ExactDemand{Mode: p.Mode, Peak: p.Level, Target: p.Level},
 		SourceSHA256: []string{},
 		Limitations: []string{
 			"Local protocol seals and source digests do not authenticate producers, clocks or predeclaration.",
@@ -81,7 +142,7 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 	gap, _ := time.ParseDuration(p.MinimumGap)
 	seen := make(map[string]bool)
 	var design []byte
-	var previousEnd time.Time
+	var previousEnd, previousStart time.Time
 	var observations []report.Result
 	for index, raw := range artifacts {
 		evidence, err := decode(p, raw)
@@ -110,8 +171,8 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 			}
 			for phaseIndex, phase := range trial.phases {
 				start, end, ok := phaseTimes(phase)
-				if !ok || start.Before(sealed) {
-					out.Reason = "Missing, invalid or pre-seal phase timestamp."
+				if !ok || !start.After(sealed) || (!previousStart.IsZero() && !start.After(previousStart)) {
+					out.Reason = "Missing, invalid, duplicate, out-of-order or pre-seal phase timestamp."
 					return out, nil
 				}
 				minimum := previousEnd
@@ -122,12 +183,13 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 					out.Reason = "Phases overlap or the declared inter-trial gap is missing."
 					return out, nil
 				}
-				previousEnd = end
+				previousStart, previousEnd = start, end
 			}
 			observations = append(observations, trial.observation)
 		}
 	}
 	out.Repetitions = len(observations)
+	out.ObservedState = "OBSERVED_EXACT_TARGET_PASS"
 	tails := report.AssessRepetitionTails(observations, p.Campaigns*p.RepetitionsPerCampaign)
 	out.Tails = &tails
 	out.Reason = tails.Reason
@@ -141,12 +203,19 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 		}
 		out.Objectives = bounds
 		out.Reason = "At least one simultaneous upper bound does not establish its declared latency or error budget."
-		if supportsTailBudget(tails) && supportsAllObjectives(bounds) {
-			out.State = "CONDITIONAL_STATISTICAL_SUPPORT"
-			out.Reason = "All four objective upper bounds are strictly below their budgets, with at least 95% joint one-sided coverage conditional on independent repetitions. Native capacity gates also passed; this is not certification."
-		}
+		applyJointDecision(&out, tails, bounds)
 	}
 	return out, nil
+}
+
+// applyJointDecision is called only after native replay and the recomputed
+// repetition evidence gate. An asserted assessment JSON is never an input.
+func applyJointDecision(out *Assessment, tails report.RepetitionTailAssessment, bounds []ObjectiveBound) {
+	if out.ObservedState == "OBSERVED_EXACT_TARGET_PASS" && supportsTailBudget(tails) && supportsAllObjectives(bounds) {
+		out.State = "CONDITIONAL_STATISTICAL_SUPPORT"
+		out.CapacityState = "CONDITIONAL_STATISTICAL_SUPPORT"
+		out.Reason = "All four objective upper bounds are strictly below their budgets, with at least 95% joint one-sided coverage conditional on independent repetitions. Native capacity gates also passed at the exact sealed demand; this is not certification."
+	}
 }
 
 func supportsTailBudget(tails report.RepetitionTailAssessment) bool {

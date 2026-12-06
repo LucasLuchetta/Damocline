@@ -113,8 +113,11 @@ The [repetition-tail diagnostic](RQ5_REPETITION_TAIL.md) adds conditional
 bounds over complete observation repetitions to offline goal assessment;
 it does not yet govern capacity verdicts. An explicit offline
 [sealed multi-campaign statistical gate](RQ5_SEALED_PROTOCOL.md) was integrated in #251; its conditional decision requires all planned native evidence and
-both joint one-sided upper bounds below the latency-tail budget. It is not
-proof of independence or representative qualification.
+four joint one-sided upper bounds below the latency and error budgets
+(#259). The release-candidate decision gate separates observed exact-target
+passes from insufficient evidence and exposes conditional statistical support
+only through the sealed multi-campaign replay. It is not proof of
+independence or representative qualification.
 
 - [ ] Capacity verdicts use intervals computed at block or repetition level,
       not over individually autocorrelated requests.

@@ -59,8 +59,14 @@ func TestConfirmationDecisionRequiresAllEvidence(t *testing.T) {
 			for _, failureRequired := range []bool{false, true} {
 				for _, allFail := range []bool{false, true} {
 					want := allPass && quality && (!failureRequired || allFail)
-					if got := confirmationDecisionSupported(allPass, quality, failureRequired, allFail); got != want {
+					number := 10
+					out := ConfirmationAssessment{ConditionalPlanningUsers: &number, ConditionalDemandMarginUsers: &number, RecommendedOperatingUsers: &number, OperationalDemandMarginUsers: &number}
+					recordConfirmationObservations(&out, allPass, quality, failureRequired, allFail)
+					if got := out.ObservedState == "OBSERVED_CONFIRMATIONS_PASS"; got != want {
 						t.Fatalf("pass=%t quality=%t failureRequired=%t fail=%t: got %t want %t", allPass, quality, failureRequired, allFail, got, want)
+					}
+					if out.State != "INSUFFICIENT_EVIDENCE" || out.ConditionalPlanningUsers != nil || out.ConditionalDemandMarginUsers != nil || out.RecommendedOperatingUsers != nil || out.OperationalDemandMarginUsers != nil {
+						t.Fatalf("descriptive confirmation produced a planning decision: %+v", out)
 					}
 				}
 			}
