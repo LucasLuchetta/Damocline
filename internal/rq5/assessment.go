@@ -25,6 +25,7 @@ type Assessment struct {
 	SourceSHA256  []string                         `json:"source_sha256"`
 	Tails         *report.RepetitionTailAssessment `json:"repetition_tails,omitempty"`
 	Reason        string                           `json:"reason"`
+	Objectives    []ObjectiveBound                 `json:"objective_bounds,omitempty"`
 	Limitations   []string                         `json:"limitations"`
 }
 
@@ -49,12 +50,12 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 		return Assessment{}, err
 	}
 	out := Assessment{
-		SchemaVersion: 1, ProtocolID: p.ID, State: "INCONCLUSIVE", Campaigns: len(artifacts),
+		SchemaVersion: 2, ProtocolID: p.ID, State: "INCONCLUSIVE", Campaigns: len(artifacts),
 		SourceSHA256: []string{},
 		Limitations: []string{
 			"Local protocol seals and source digests do not authenticate producers, clocks or predeclaration.",
 			"Resets and gaps are declared design controls, not proof of independence or representativeness.",
-			"Conditional tail evidence is not a capacity certification, error-budget guarantee or infrastructure recommendation.",
+			"Conditional observation-window objective bounds are not capacity certification, future error-budget guarantees or infrastructure recommendations.",
 		},
 	}
 	if len(artifacts) != p.Campaigns {
@@ -130,12 +131,20 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 	tails := report.AssessRepetitionTails(observations, p.Campaigns*p.RepetitionsPerCampaign)
 	out.Tails = &tails
 	out.Reason = tails.Reason
-	// Each upper bound uses a 2.5% one-sided error budget. Bonferroni
-	// gives at least 95% joint one-sided coverage of the two means,
-	// conditional on independence between repetitions, not within them.
-	if supportsTailBudget(tails) {
-		out.State = "CONDITIONAL_STATISTICAL_SUPPORT"
-		out.Reason = "Both upper bounds are strictly below 5%; joint one-sided coverage is at least 95% under the declared independence assumption. Native capacity gates also passed; this is not certification."
+	// The marginal latency bounds remain available for diagnostics.
+	// Only the four-endpoint simultaneous one-sided gate may approve.
+	if tails.Requests != nil && tails.Journeys != nil {
+		bounds, err := objectiveBounds(observations, p.MaxErrorRate)
+		if err != nil {
+			out.Reason = "Unable to establish joint objective evidence: " + err.Error()
+			return out, nil
+		}
+		out.Objectives = bounds
+		out.Reason = "At least one simultaneous upper bound does not establish its declared latency or error budget."
+		if supportsTailBudget(tails) && supportsAllObjectives(bounds) {
+			out.State = "CONDITIONAL_STATISTICAL_SUPPORT"
+			out.Reason = "All four objective upper bounds are strictly below their budgets, with at least 95% joint one-sided coverage conditional on independent repetitions. Native capacity gates also passed; this is not certification."
+		}
 	}
 	return out, nil
 }
