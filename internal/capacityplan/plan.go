@@ -36,6 +36,8 @@ type Result struct {
 	TestedUsers int               `json:"tested_users"`
 	Findings    []string          `json:"findings"`
 	Blockers    []DecisionBlocker `json:"decision_blockers,omitempty"`
+
+	RepetitionTails *report.RepetitionTailAssessment `json:"repetition_tails,omitempty"`
 }
 
 func Evaluate(evidence campaign.Result, goal capacitygoal.Goal) (Result, error) {
@@ -94,6 +96,18 @@ func evaluateWithQuality(evidence campaign.Result, goal capacitygoal.Goal, asses
 	collectQualityBlockers(evidence, assess, result.block)
 	collectCalibrationBlockers(evidence, assess, &result)
 	collectStatisticalBlockers(evidence, result.block)
+	var observations []report.Result
+	if evidence.Outcome == "PASS" && len(result.Blockers) == 0 {
+		for _, trial := range evidence.Trials {
+			for _, phase := range trial.Phases {
+				if phase.Name == "observation" && phase.EvidenceState == "PASS_OBSERVED" {
+					observations = append(observations, phase.Run)
+				}
+			}
+		}
+	}
+	tails := report.AssessRepetitionTails(observations, evidence.Repeats)
+	result.RepetitionTails = &tails
 	if !validObservationVariability(evidence.ObservationVariability, evidence.Repeats) {
 		result.block("Observation variability is not recorded for every independent trial; demand remains INSUFFICIENT_EVIDENCE.")
 	}
