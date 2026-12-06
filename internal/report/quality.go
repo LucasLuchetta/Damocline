@@ -90,11 +90,6 @@ func GeneratorCapacityIssue(r Result) string {
 	return ""
 }
 
-// AssessQuality uses only aggregate invariants and reported generator
-// observations. It does NOT infer network quality or target saturation; a
-// recorded network-path baseline (ADR 0153) is screened only as measurement
-// path evidence.
-// No secrets, hostnames, routes or individual response content are reported.
 // validCompleteArrivalSchedule independently checks the offered workload, not
 // just conservation of the reported counters. Older reports without the
 // configured duration cannot establish this check; their existing validation
@@ -110,6 +105,11 @@ func validCompleteArrivalSchedule(r Result) bool {
 	return r.ArrivalsScheduled == scheduler.ExpectedCount(duration, r.Config.ArrivalRate)
 }
 
+// AssessQuality uses only aggregate invariants and reported generator
+// observations. It does NOT infer network quality or target saturation; a
+// recorded network-path baseline (ADR 0153) is screened only as measurement
+// path evidence.
+// No secrets, hostnames, routes or individual response content are reported.
 func AssessQuality(r Result) *Quality {
 	q := &Quality{State: QualityLimited}
 	controlledReference := false
