@@ -336,6 +336,18 @@ func EvaluateJourneyCampaign(saved arrivalcampaign.Result, goal JourneyStartGoal
 		}
 	}
 	assessment.P95Robustness = &robustness
+	var observations []report.Result
+	if !inProgressCheckpoint && saved.Outcome == "PASS" {
+		for _, trial := range saved.Trials {
+			for _, phase := range trial.Phases {
+				if phase.Name == "observation" && phase.EvidenceState == "PASS_OBSERVED" {
+					observations = append(observations, phase.Run)
+				}
+			}
+		}
+	}
+	tails := report.AssessRepetitionTails(observations, saved.Repeats)
+	assessment.RepetitionTails = &tails
 	if allPass && robustness.State != arrivalcampaign.P95RobustPass {
 		if saved.SchemaVersion >= arrivalcampaign.FirstP95RobustnessSchema {
 			allPass = false
