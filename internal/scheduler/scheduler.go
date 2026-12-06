@@ -33,7 +33,7 @@ func DueCount(elapsed, interval, duration time.Duration) int64 {
 		return 0
 	}
 	first := interval / 2
-	if elapsed < first {
+	if duration <= first || elapsed < first {
 		return 0
 	}
 	max := int64((duration-first-time.Nanosecond)/interval) + 1
@@ -69,6 +69,22 @@ func (s *Stats) finish() Stats {
 // non-blocking. Missed deadlines are reported, not silently omitted by Go timers.
 // The validated scenario limits bound retained samples to at most 100 arrivals/s * 3 min.
 func Drive(ctx context.Context, duration time.Duration, rate int, admit func() bool) Stats {
+	return DriveAt(ctx, time.Now(), duration, rate, admit)
+}
+
+// ExpectedCount is the number of centered slots in a complete observation.
+// Use the same integer period as DriveAt, not a rounded rate-times-seconds product.
+func ExpectedCount(duration time.Duration, rate int) int64 {
+	if rate <= 0 {
+		return 0
+	}
+	return DueCount(duration, time.Second/time.Duration(rate), duration)
+}
+
+// DriveAt uses the caller's monotonic observation start. Preparation delays
+// consume the observation budget and missed slots are accounted for, not erased.
+// The caller must use the same start plus duration for its admission deadline.
+func DriveAt(ctx context.Context, start time.Time, duration time.Duration, rate int, admit func() bool) Stats {
 	var stats Stats
 	if duration <= 0 || rate <= 0 || admit == nil {
 		return stats
@@ -77,11 +93,15 @@ func Drive(ctx context.Context, duration time.Duration, rate int, admit func() b
 	if interval <= 0 {
 		return stats
 	}
-	start := time.Now()
 	first := interval / 2
-	maximum := DueCount(duration, interval, duration)
+	maximum := ExpectedCount(duration, rate)
 	next := int64(0)
-	timer := time.NewTimer(first)
+	deadline := start.Add(duration)
+	firstWake := start.Add(first)
+	if maximum == 0 {
+		firstWake = deadline
+	}
+	timer := time.NewTimer(time.Until(firstWake))
 	defer timer.Stop()
 	account := func(now time.Time, stopped bool) {
 		due := DueCount(now.Sub(start), interval, duration)
@@ -113,7 +133,7 @@ func Drive(ctx context.Context, duration time.Duration, rate int, admit func() b
 		}
 		if next >= maximum {
 			// Preserve the full observation interval before closing the workers.
-			remaining := time.Until(start.Add(duration))
+			remaining := time.Until(deadline)
 			if remaining > 0 {
 				drain := time.NewTimer(remaining)
 				select {
