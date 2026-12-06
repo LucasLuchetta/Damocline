@@ -1890,6 +1890,7 @@ func TestArrivalRunDrainsAdmittedWorkAfterScheduleWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.Duration = 300 * time.Millisecond
+	v.Scenario.Duration = v.Duration.String()
 	r := Run(context.Background(), v)
 	ledger := fixture.Snapshot()
 	if r.ArrivalsScheduled != 6 || r.ArrivalsDropped != 0 || r.IterationsCompleted != r.IterationsStarted ||

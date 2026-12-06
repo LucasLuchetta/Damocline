@@ -44,7 +44,7 @@ func TestWithRunnerKeepsArrivalScheduleAndAbortsWithinBudget(t *testing.T) {
 }
 
 func TestWithRunnerPersistsConfiguredStabilityPolicy(t *testing.T) {
-	base := validatedArrival(t)
+	base := validatedSyntheticArrival(t)
 	policy := campaign.DefaultStabilityPolicy()
 	policy.MaxP95IncreasePercent = 75
 	policy.MaxP95IncreaseMS = 25
@@ -79,7 +79,7 @@ func TestValidateRejectsInvalidStabilityPolicyBeforeTraffic(t *testing.T) {
 }
 
 func TestCooldownSeparatesArrivalTrialsAndPersistsRunIDs(t *testing.T) {
-	base := validatedArrival(t)
+	base := validatedSyntheticArrival(t)
 	cooldown := 25 * time.Millisecond
 	var trialStarts []time.Time
 	var snapshots []Result
@@ -130,7 +130,7 @@ func TestArrivalCancellationDuringCooldownPersistsAbortedTrial(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		cancel()
 	}()
-	base := validatedArrival(t)
+	base := validatedSyntheticArrival(t)
 	calls := 0
 	result, err := WithRunner(ctx, base, Options{Observation: 10 * time.Second, Recovery: 10 * time.Second, Repeats: 3, Cooldown: 100 * time.Millisecond}, func(_ context.Context, v config.Validated) report.Result {
 		calls++
@@ -157,20 +157,20 @@ func TestWithRunnerRejectsCalculatedDemandMismatch(t *testing.T) {
 }
 
 func TestArrivalCampaignRunsRecoveryAfterObservedSpikeFailure(t *testing.T) {
-	base := validatedArrival(t)
+	base := validatedSyntheticArrival(t)
 	var rates []int
 	result, err := WithRunner(context.Background(), base, Options{
-		Observation: 10 * time.Second, SpikeRate: 2, SpikeDuration: 10 * time.Second,
+		Observation: 10 * time.Second, SpikeRate: 20, SpikeDuration: 10 * time.Second,
 		Recovery: 10 * time.Second, Repeats: 2,
 	}, func(_ context.Context, v config.Validated) report.Result {
 		rates = append(rates, v.Scenario.ArrivalRate)
 		outcome := "PASS"
-		if v.Scenario.ArrivalRate == 2 {
+		if v.Scenario.ArrivalRate == 20 {
 			outcome = "FAIL"
 		}
 		return syntheticArrivalPhase(v, outcome)
 	})
-	if err != nil || result.Outcome != "FAIL" || len(rates) != 3 || rates[0] != 1 || rates[1] != 2 || rates[2] != 1 {
+	if err != nil || result.Outcome != "FAIL" || len(rates) != 3 || rates[0] != 10 || rates[1] != 20 || rates[2] != 10 {
 		t.Fatalf("spike campaign = outcome=%s rates=%v phase=%+v err=%v", result.Outcome, rates, result.Trials[0].Phases[0], err)
 	}
 	phases := result.Trials[0].Phases
@@ -180,6 +180,7 @@ func TestArrivalCampaignRunsRecoveryAfterObservedSpikeFailure(t *testing.T) {
 }
 
 func syntheticArrivalPhase(v config.Validated, outcome string) report.Result {
+	total := int(v.Duration.Seconds()) * v.Scenario.ArrivalRate
 	run := report.Result{
 		SchemaVersion: report.CurrentSchemaVersion, StatisticalMethods: report.CurrentStatisticalMethods(),
 		GeneratorIdentity: report.GeneratorIdentity{OS: "linux", Architecture: "amd64", GoVersion: "go1.24.0", RunnerIdentityMethod: "git_commit", RunnerIdentity: strings.Repeat("a", 40)},
@@ -189,30 +190,31 @@ func syntheticArrivalPhase(v config.Validated, outcome string) report.Result {
 			MaxRPS: v.Scenario.MaxRPS, P95LimitMS: v.Scenario.P95LimitMS, MaxErrorRate: v.Scenario.MaxErrorRate,
 			MinSamplesPerStep: v.Scenario.MinSamplesPerStep, RequestTimeout: v.Scenario.Timeout,
 			Duration: v.Duration.String(), WindowDuration: v.Window.String(), WorkloadFingerprint: v.WorkloadFingerprint, ConnectionPolicy: "reuse"},
-		Metrics:           report.MetricSet{Total: 100, Success: 100, P95MS: 100, P99MS: 100, HTTP: report.HTTPDiagnostics{FailureClassificationVersion: 1, StatusCodes: map[int]int{200: 100}, Status2xx: 100}, ResponseBody: report.ResponseBodyDiagnostics{CompleteObservations: 100}},
-		Journeys:          report.MetricSet{Total: 100, Success: 100, P95MS: 100, P99MS: 100},
-		Steps:             []report.StepResult{{Name: "read", Method: http.MethodGet, Metrics: report.MetricSet{Total: 100, Success: 100, P95MS: 100, P99MS: 100, HTTP: report.HTTPDiagnostics{FailureClassificationVersion: 1, StatusCodes: map[int]int{200: 100}, Status2xx: 100}, ResponseBody: report.ResponseBodyDiagnostics{CompleteObservations: 100}}, HTTPTrace: report.HTTPTrace{RequestAttemptCount: 100, CompleteCount: 100, WriteCount: 100, DNSStartCount: 100, RateWaitCount: 100, DNSCount: 100, ConnectCount: 100, ConnectStartCount: 100, TLSCount: 100, TLSStartCount: 100, FirstByteCount: 100, BodyCount: 100}}},
+		Metrics:           report.MetricSet{Total: total, Success: total, P95MS: 100, P99MS: 100, HTTP: report.HTTPDiagnostics{FailureClassificationVersion: 1, StatusCodes: map[int]int{200: total}, Status2xx: total}, ResponseBody: report.ResponseBodyDiagnostics{CompleteObservations: int64(total)}},
+		Journeys:          report.MetricSet{Total: total, Success: total, P95MS: 100, P99MS: 100},
+		Steps:             []report.StepResult{{Name: "read", Method: http.MethodGet, Metrics: report.MetricSet{Total: total, Success: total, P95MS: 100, P99MS: 100, HTTP: report.HTTPDiagnostics{FailureClassificationVersion: 1, StatusCodes: map[int]int{200: total}, Status2xx: total}, ResponseBody: report.ResponseBodyDiagnostics{CompleteObservations: int64(total)}}, HTTPTrace: report.HTTPTrace{RequestAttemptCount: total, CompleteCount: total, WriteCount: total, DNSStartCount: total, RateWaitCount: total, DNSCount: total, ConnectCount: total, ConnectStartCount: total, TLSCount: total, TLSStartCount: total, FirstByteCount: total, BodyCount: total}}},
 		Generator:         &generatorhealth.Summary{Samples: 5, GoCPUValid: true, GOMAXPROCS: 1, CPUCapacityCores: 1, CPUCapacitySource: "test", CPUCapacityKnown: true, LogicalCPUs: 1, ObservedSeconds: 10, SamplingIntervalMS: 1000, MaxSampleGapMS: 1000, GoCPUCapacitySeconds: 10, PeakHeapAllocBytes: 1, PeakGoroutines: 1, ProcessSamples: 5, ProcessCPUSamples: 5, ProcessCPUValid: true, PeakProcessRSSBytes: 1},
-		ArrivalsScheduled: 100, ArrivalsAdmitted: int64Pointer(100), ArrivalsCancelledBeforeAdmission: int64Pointer(0), SchedulerLagSamples: 100, SchedulerLagMethod: "test",
-		IterationsStarted: 100, IterationsCompleted: 100,
+		ArrivalsScheduled: int64(total), ArrivalsAdmitted: int64Pointer(int64(total)), ArrivalsCancelledBeforeAdmission: int64Pointer(0), SchedulerLagSamples: int64(total), SchedulerLagMethod: "test",
+		IterationsStarted: int64(total), IterationsCompleted: int64(total),
 	}
 	if outcome == "FAIL" {
-		run.Metrics.Success, run.Metrics.Failures = 0, 100
-		run.Journeys.Success, run.Journeys.Failures = 0, 100
-		run.Steps[0].Metrics.Success, run.Steps[0].Metrics.Failures = 0, 100
+		run.Metrics.Success, run.Metrics.Failures = 0, total
+		run.Journeys.Success, run.Journeys.Failures = 0, total
+		run.Steps[0].Metrics.Success, run.Steps[0].Metrics.Failures = 0, total
 	}
 	windowCount := int((v.Duration + v.Window - 1) / v.Window)
 	for index := 0; index < windowCount; index++ {
+		count := int(min(v.Window, v.Duration-time.Duration(index)*v.Window).Seconds()) * v.Scenario.ArrivalRate
 		window := report.WindowResult{
 			StartSeconds: float64(index) * v.Window.Seconds(), EndSeconds: min(float64(index+1)*v.Window.Seconds(), v.Duration.Seconds()),
-			Metrics:  report.MetricSet{Total: 20, Success: 20, P95MS: 100, P99MS: 100, HTTP: report.HTTPDiagnostics{FailureClassificationVersion: 1, StatusCodes: map[int]int{200: 20}, Status2xx: 20}, ResponseBody: report.ResponseBodyDiagnostics{CompleteObservations: 20}},
-			Journeys: report.MetricSet{Total: 20, Success: 20, P95MS: 100, P99MS: 100},
-			Steps:    []report.WindowMetric{{Name: "read", Metrics: report.MetricSet{Total: 20, Success: 20, P95MS: 100, P99MS: 100, HTTP: report.HTTPDiagnostics{FailureClassificationVersion: 1, StatusCodes: map[int]int{200: 20}, Status2xx: 20}, ResponseBody: report.ResponseBodyDiagnostics{CompleteObservations: 20}}}},
+			Metrics:  report.MetricSet{Total: count, Success: count, P95MS: 100, P99MS: 100, HTTP: report.HTTPDiagnostics{FailureClassificationVersion: 1, StatusCodes: map[int]int{200: count}, Status2xx: count}, ResponseBody: report.ResponseBodyDiagnostics{CompleteObservations: int64(count)}},
+			Journeys: report.MetricSet{Total: count, Success: count, P95MS: 100, P99MS: 100},
+			Steps:    []report.WindowMetric{{Name: "read", Metrics: report.MetricSet{Total: count, Success: count, P95MS: 100, P99MS: 100, HTTP: report.HTTPDiagnostics{FailureClassificationVersion: 1, StatusCodes: map[int]int{200: count}, Status2xx: count}, ResponseBody: report.ResponseBodyDiagnostics{CompleteObservations: int64(count)}}}},
 		}
 		if outcome == "FAIL" {
-			window.Metrics.Success, window.Metrics.Failures = 0, 20
-			window.Steps[0].Metrics.Success, window.Steps[0].Metrics.Failures = 0, 20
-			window.Journeys.Success, window.Journeys.Failures = 0, 20
+			window.Metrics.Success, window.Metrics.Failures = 0, count
+			window.Steps[0].Metrics.Success, window.Steps[0].Metrics.Failures = 0, count
+			window.Journeys.Success, window.Journeys.Failures = 0, count
 		}
 		run.Windows = append(run.Windows, window)
 	}
@@ -324,7 +326,7 @@ func TestWithRunnerPreservesTrialAndPhaseSchedule(t *testing.T) {
 }
 
 func TestArrivalStabilizationRunsBeforeObservationAndDriftStopsCampaign(t *testing.T) {
-	base := validatedArrival(t)
+	base := validatedSyntheticArrival(t)
 	var names []string
 	result, err := WithRunner(context.Background(), base, Options{Stabilization: 10 * time.Second, Observation: 10 * time.Second, Recovery: 10 * time.Second, Repeats: 2}, func(_ context.Context, v config.Validated) report.Result {
 		name := "observation"
@@ -418,4 +420,19 @@ func validatedArrival(t *testing.T) config.Validated {
 		t.Fatal(err)
 	}
 	return base
+}
+
+// Synthetic phases must have at least 20 samples per 2s window and must
+// reconcile with their declared arrival schedule, even when no traffic runs.
+func validatedSyntheticArrival(t *testing.T) config.Validated {
+	t.Helper()
+	base := validatedArrival(t)
+	scenario := base.Scenario
+	scenario.ArrivalRate = 10
+	scenario.MaxRPS = 100
+	v, err := config.Parse(scenario, config.Options{Authorized: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
 }
