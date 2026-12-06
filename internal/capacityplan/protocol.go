@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -232,6 +233,10 @@ func AssessConfirmations(protocol CapacityProtocol, exploration []campaign.Resul
 	passCount, failCount := 0, 0
 	combinedObservationSeen, candidateObservationSeen, failureObservationSeen := false, false, false
 	allCampaigns := append(append(append([]campaign.Result{}, exploration...), confirmations...), failures...)
+	if issue := confirmationChronologyIssue(allCampaigns, sealedAt); issue != "" {
+		measurementQualified = false
+		addFinding(issue)
+	}
 	for idx, c := range allCampaigns {
 		if c.Scenario != protocol.Scenario || c.BaseUsers < 1 || c.StartedAt == "" || len(c.Trials) == 0 || c.Repeats < len(c.Trials) || c.Repeats > 5 {
 			return ConfirmationAssessment{}, errors.New("campaign identity or start time is missing")
@@ -381,6 +386,44 @@ func AssessConfirmations(protocol CapacityProtocol, exploration []campaign.Resul
 	recordConfirmationObservations(&out, allPass, measurementQualified, protocol.FirstFailingUsers > 0, allFail)
 	addFinding("No conditional planning level or demand margin is supported by this descriptive confirmation protocol. Use a separately predeclared exact-target RQ-5 multi-campaign assessment for conditional statistical support.")
 	return out, nil
+}
+
+// confirmationChronologyIssue rejects reuse of native trial identities and
+// overlapping phases across artifacts, including equivalent timestamp offsets.
+func confirmationChronologyIssue(campaigns []campaign.Result, sealed time.Time) string {
+	type interval struct {
+		start, end time.Time
+	}
+	var phases []interval
+	seenTrials := map[string]bool{}
+	for _, c := range campaigns {
+		for _, trial := range c.Trials {
+			if trial.RunID == "" || seenTrials[trial.RunID] || len(trial.Phases) == 0 {
+				return "Missing or reused native trial identity or phase evidence."
+			}
+			seenTrials[trial.RunID] = true
+			for _, phase := range trial.Phases {
+				run := phase.Run
+				start, err := time.Parse(time.RFC3339Nano, run.StartedAt)
+				elapsed := run.ElapsedSeconds
+				if err != nil || !start.After(sealed) || math.IsNaN(elapsed) || math.IsInf(elapsed, 0) || elapsed <= 0 || elapsed > 24*60*60 {
+					return "Missing, invalid or pre-seal native phase timing."
+				}
+				end := start.Add(time.Duration(elapsed * float64(time.Second)))
+				if !end.After(start) {
+					return "Invalid native phase duration."
+				}
+				phases = append(phases, interval{start: start, end: end})
+			}
+		}
+	}
+	sort.Slice(phases, func(i, j int) bool { return phases[i].start.Before(phases[j].start) })
+	for i := 1; i < len(phases); i++ {
+		if !phases[i].start.After(phases[i-1].start) || phases[i].start.Before(phases[i-1].end.Add(-time.Millisecond)) {
+			return "Duplicate or overlapping native phase timestamps."
+		}
+	}
+	return ""
 }
 
 // recordConfirmationObservations preserves descriptive evidence without

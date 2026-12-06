@@ -57,3 +57,7 @@ for i in 1 2 3 4 5; do go test ./... -count=1 || echo "run $i failed"; done
 
 Not flakes: one master failure was a formatting check (`go fmt` diff), and
 cancelled runs were superseded pushes.
+
+## 2026-12-06 baseline verification
+
+Master `1352edc88af8e02b2216c57fe3a396399640ac2f` passed all six jobs in [CI run 47701389667](https://github.com/LucasLuchetta/Damocline/actions/runs/47701389667). The operator reported 40/40 packages and 9/9 Local CI stages on Windows. This is conventional CI evidence, not closure of the repeated-race or flake qualification criteria. The RQ-5/RQ-6 candidate requires its own exact-revision validation.

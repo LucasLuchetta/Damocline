@@ -43,3 +43,9 @@ release certification.
 
 No new product features are required for this sequence. The private
 server addresses, credentials, raw traffic and logs stay outside Git.
+
+### Candidate decision changes (not yet validated)
+
+- [ ] Verify exact-demand RQ-5 replay end to end with all four joint bounds, sufficient independent repetitions and native artifacts within resource limits. The conditional result is not a release certificate.
+- [ ] Verify legacy executive verdicts cannot approve capacity, confirm overlapping/reused trial evidence is blocked, and test the revised observed-state contract in both campaign modes.
+- [ ] Re-run final regressions and coverage simulations on the frozen candidate. Transport faults and retries require independent reconciliation; observed application errors are not automatically generator failures.

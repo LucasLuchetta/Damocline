@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/LucasLuchetta/Damocline/internal/campaign"
+	"github.com/LucasLuchetta/Damocline/internal/report"
 )
 
 func TestSealProtocolRequiresAndBindsGeneratorControls(t *testing.T) {
@@ -70,6 +73,28 @@ func TestConfirmationDecisionRequiresAllEvidence(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+func TestConfirmationChronologyRequiresDistinctNativeTrials(t *testing.T) {
+	sealed := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	fixture := func(id, started string) campaign.Result {
+		return campaign.Result{Trials: []campaign.Trial{{RunID: id, Phases: []campaign.Phase{{Run: report.Result{StartedAt: started, ElapsedSeconds: 10}}}}}}
+	}
+	first := fixture("first", "2026-01-01T00:01:00Z")
+	second := fixture("second", "2026-01-01T00:01:20Z")
+	if issue := confirmationChronologyIssue([]campaign.Result{first, second}, sealed); issue != "" {
+		t.Fatal(issue)
+	}
+	for _, bad := range []campaign.Result{
+		fixture("first", "2026-01-01T00:01:20Z"),
+		fixture("second", "2025-12-31T21:01:00-03:00"),
+		fixture("second", "2026-01-01T00:01:05Z"),
+		fixture("second", "2026-01-01T00:00:00Z"),
+	} {
+		if issue := confirmationChronologyIssue([]campaign.Result{first, bad}, sealed); issue == "" {
+			t.Fatalf("reused or overlapping phase accepted: %+v", bad)
 		}
 	}
 }

@@ -111,7 +111,7 @@ independence within equal-sized blocks. Its simulation tests do not establish
 independence of real campaign blocks, and it is not wired into capacity verdicts.
 The [repetition-tail diagnostic](RQ5_REPETITION_TAIL.md) adds conditional
 bounds over complete observation repetitions to offline goal assessment;
-it does not yet govern capacity verdicts. An explicit offline
+the standalone marginal diagnostic does not approve capacity. An explicit offline
 [sealed multi-campaign statistical gate](RQ5_SEALED_PROTOCOL.md) was integrated in #251; its conditional decision requires all planned native evidence and
 four joint one-sided upper bounds below the latency and error budgets
 (#259). The release-candidate decision gate separates observed exact-target

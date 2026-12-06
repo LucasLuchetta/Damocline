@@ -92,9 +92,10 @@ inline SVG charts of request p95, successful requests/s and error rate against
 load and the predeclared objectives, a plain-language conclusion, the next
 decision, separately labeled measured facts, hypotheses and unknowns, evidence
 quality, decision blockers with remediation, limitations and the replay command
-with digests. A level is shown as approved only for
-`GOAL_MET_UNDER_TESTED_CONDITIONS`; INSUFFICIENT_EVIDENCE and INVALID_EVIDENCE
-are shown prominently with no approved level. `--explore-file explore.json`
+with digests. Single-campaign audits never approve a capacity level. Even a
+legacy `GOAL_MET_UNDER_TESTED_CONDITIONS` label cannot authorize sizing.
+INSUFFICIENT_EVIDENCE and INVALID_EVIDENCE are shown prominently; the separate
+[sealed RQ-5 assessment](RQ5_SEALED_PROTOCOL.md) is required for conditional support. `--explore-file explore.json`
 (optionally pinned with `--expect-explore-file-sha256`) adds exploration probes
 of the same scenario and target, labeled exploratory. `--actions-per-user-minute`
 adds a declared people estimate labeled as an assumption. The page has no
