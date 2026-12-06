@@ -14,10 +14,10 @@ func repetitionTailFixture() []Result {
 		tail := LatencyTail{ThresholdMS: 100, Samples: count}
 		runs[i] = Result{
 			SchemaVersion: WindowLatencyTailSchemaVersion,
-			Target: "http://127.0.0.1:18088", Outcome: "PASS",
-			StartedAt: time.Date(2026, 1, 1, 0, 0, 2*i, 0, time.UTC).Format(time.RFC3339Nano),
+			Target:        "http://127.0.0.1:18088", Outcome: "PASS",
+			StartedAt:      time.Date(2026, 1, 1, 0, 0, 2*i, 0, time.UTC).Format(time.RFC3339Nano),
 			ElapsedSeconds: 1, ObservationSeconds: 1,
-			Config: RunConfig{WorkloadFingerprint: "fixture", Duration: "1s", WindowDuration: "1s", P95LimitMS: 100},
+			Config:  RunConfig{WorkloadFingerprint: "fixture", Duration: "1s", WindowDuration: "1s", P95LimitMS: 100},
 			Metrics: metrics, Journeys: metrics, Quality: &Quality{State: QualityValid},
 			IterationsStarted: int64(count), IterationsCompleted: int64(count),
 			Windows: []WindowResult{{StartSeconds: 0, EndSeconds: 1, Metrics: metrics, Journeys: metrics,
