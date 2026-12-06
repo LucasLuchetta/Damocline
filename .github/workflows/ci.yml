@@ -123,7 +123,7 @@ jobs:
   windows-launcher:
     name: Windows source installer and CMD shim
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -131,7 +131,10 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Test all packages on Windows
-        run: go test ./...
+        # Real-time integration packages share the same hosted runner. Keep
+        # their assertions strict, but do not run independent load generators
+        # against one another. The separate RQ-1 race workflow is unchanged.
+        run: go test -p=1 -count=1 -timeout=25m ./...
       - name: Validate bounded native CPU pressure and repeated memory on Windows
         run: go test -buildvcs=false -tags integration ./internal/engine -run '^TestNativeEngine(CPUWorkProducesClientPressureSignal|RepeatedMemoryWithSeparateServerLedger)$' -count=1 -timeout=2m
       - name: Validate bounded report resources on Windows
