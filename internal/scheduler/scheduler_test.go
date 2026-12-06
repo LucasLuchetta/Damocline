@@ -190,3 +190,15 @@ func TestDriveAtExternalAbortDoesNotInventFutureSlots(t *testing.T) {
 		t.Fatalf("future slots counted after cancellation: %+v", s)
 	}
 }
+
+func TestDriveAtNormalDeadlineReconciles(t *testing.T) {
+	const duration = 125 * time.Millisecond
+	start := time.Now()
+	ctx, cancel := context.WithDeadline(context.Background(), start.Add(duration))
+	defer cancel()
+	s := DriveAt(ctx, start, duration, 32, func() bool { return true })
+	if s.Planned != 4 || s.LagSamples != 4 || !s.Consistent() ||
+		s.CancelledBeforeAdmission != 0 {
+		t.Fatalf("normal deadline did not reconcile: %+v", s)
+	}
+}
