@@ -19,7 +19,7 @@ func TestRQ5CommandSealsAndRejectsMissingCampaigns(t *testing.T) {
 	draft := rq5.Protocol{
 		Mode: "arrival", Target: "http://127.0.0.1:8080", Scenario: "rq5",
 		WorkloadFingerprint: "sha256:" + strings.Repeat("a", 64),
-		WorkloadRevision: "workload-v1", ApplicationRevision: "app-v1", Environment: "lab",
+		WorkloadRevision:    "workload-v1", ApplicationRevision: "app-v1", Environment: "lab",
 		Level: 4, WorkerLimit: 10, MaxRPS: 50, Observation: "10s", WindowDuration: "2s",
 		RequestP95MS: 100, JourneyP95MS: 200, MaxErrorRate: 0.01,
 		Campaigns: 2, RepetitionsPerCampaign: 3, MinimumGap: "1s", ResetProtocol: "Reset before every trial.",
