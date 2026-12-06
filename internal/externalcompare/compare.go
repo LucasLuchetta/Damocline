@@ -187,13 +187,13 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 		tp.Classification, tp.Explanation = Consistent, fmt.Sprintf("Within %.0f%%.", o.ThroughputRelTolerance*100)
 	case k.HTTPReqRate > damRate:
 		tp.Classification = RedFlag
-		tp.Explanation = fmt.Sprintf("k6 delivered %.0f%% more requests per second at the same VUs: Damocline's generator, connection policy or max_rps (%d) may be limiting the offered load. Check generator health before trusting capacity.", gap*100, run.Config.MaxRPS)
+		tp.Explanation = fmt.Sprintf("The request-rate gap is %.0f%% of the larger rate, with k6 higher at the same VUs: Damocline's generator, connection policy or max_rps (%d) may be limiting the offered load. Check generator health before trusting capacity.", gap*100, run.Config.MaxRPS)
 		if genLimited {
 			tp.Explanation += " Damocline's generator process CPU peaked at or above 80%, which supports a generator limit."
 		}
 	default:
 		tp.Classification = Explainable
-		tp.Explanation = fmt.Sprintf("Damocline delivered %.0f%% more than k6: check the k6 host's CPU and k6's own warnings; a closed loop slows when its generator is the bottleneck.", gap*100)
+		tp.Explanation = fmt.Sprintf("The request-rate gap is %.0f%% of the larger rate, with Damocline higher: check the k6 host's CPU and k6's own warnings; a closed loop slows when its generator is the bottleneck.", gap*100)
 	}
 	add(tp)
 
@@ -203,15 +203,14 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 		errCheck.Classification, errCheck.Explanation = NotComparable, "Error rates require equivalent offered load."
 	case !k.HasFailed:
 		errCheck.Classification, errCheck.Explanation = NotComparable, "k6 summary lacks http_req_failed."
+	case run.Outcome == "PASS" && k.FailedRate > run.Config.MaxErrorRate:
+		errCheck.Classification = RedFlag
+		errCheck.Explanation = "k6 observed an error rate above max_error_rate at a level Damocline marked PASS. A comparison tolerance cannot excuse an objective breach."
 	case math.Abs(run.ErrorsRate-k.FailedRate) <= o.ErrorRateAbsTolerance:
 		errCheck.Classification, errCheck.Explanation = Consistent, fmt.Sprintf("Within %.3f absolute.", o.ErrorRateAbsTolerance)
 	default:
 		errCheck.Classification = Explainable
 		errCheck.Explanation = "Error rates differ. k6 http_req_failed uses the generated script's expected-status rule, while Damocline also counts body assertions and transport failures; compare check failures in the k6 output."
-		if k.FailedRate > run.ErrorsRate && run.Outcome == "PASS" && k.FailedRate > run.Config.MaxErrorRate {
-			errCheck.Classification = RedFlag
-			errCheck.Explanation = "k6 observed an error rate above max_error_rate at a level Damocline approved."
-		}
 	}
 	add(errCheck)
 
@@ -221,6 +220,9 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 		p95.Classification, p95.Explanation = NotComparable, "Latency comparison requires equivalent offered load."
 	case !k.HasP95:
 		p95.Classification, p95.Explanation = NotComparable, "k6 summary lacks http_req_duration p(95)."
+	case run.Outcome == "PASS" && run.Config.P95LimitMS > 0 && k.P95MS > run.Config.P95LimitMS:
+		p95.Classification = RedFlag
+		p95.Explanation = fmt.Sprintf("k6 p95 exceeds the p95 limit (%.0f ms) at a level Damocline marked PASS, although k6 measures fewer phases. A comparison tolerance cannot excuse an objective breach.", run.Config.P95LimitMS)
 	case relDiff(run.Metrics.P95MS, k.P95MS) <= o.P95RelTolerance:
 		p95.Classification, p95.Explanation = Consistent, fmt.Sprintf("Within %.0f%%.", o.P95RelTolerance*100)
 	case run.Metrics.P95MS > k.P95MS:
@@ -229,10 +231,6 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 	default:
 		p95.Classification = Explainable
 		p95.Explanation = "k6 p95 is higher than Damocline's. Damocline's definition includes more phases, so investigate the k6 generator host and pooled-percentile composition."
-		if run.Outcome == "PASS" && run.Config.P95LimitMS > 0 && k.P95MS > run.Config.P95LimitMS {
-			p95.Classification = RedFlag
-			p95.Explanation = fmt.Sprintf("k6 p95 exceeds the p95 limit (%.0f ms) at a level Damocline approved, although k6 measures fewer phases.", run.Config.P95LimitMS)
-		}
 	}
 	add(p95)
 
@@ -292,8 +290,9 @@ func Compare(run report.Result, k K6Summary, o Options) Result {
 		}
 	}
 	res.Notes = []string{
+		"The k6 request-level pass flag is not a journey-level, independent-ledger, sustained-capacity or generator qualification verdict. Equal VU counts alone do not establish full workload equivalence.",
 		"Run both generators against the same target state, with the generator on a separate monitored machine, and compare one level at a time.",
-		"Differences labelled EXPLAINABLE_DIFFERENCE are expected from definitions; RED_FLAG means a Damocline conclusion is contradicted and must not be reported until explained.",
+		"EXPLAINABLE_DIFFERENCE indicates a possible explanation, not proof of equivalence; RED_FLAG requires investigation before any comparative claim.",
 	}
 	return res
 }
@@ -303,7 +302,7 @@ func Markdown(r Result) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Damocline vs k6 comparison\n\n- Run: %s\n- Damocline outcome: %s\n", r.RunName, r.DamoclineOutcome)
 	if r.K6WouldPass != nil {
-		fmt.Fprintf(&b, "- Same pass criteria applied to k6: %t\n", *r.K6WouldPass)
+		fmt.Fprintf(&b, "- k6 recorded request-level objectives and checks pass: %t\n", *r.K6WouldPass)
 	} else {
 		b.WriteString("- Same pass criteria applied to k6: not assessable\n")
 	}
