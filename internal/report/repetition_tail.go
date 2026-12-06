@@ -48,7 +48,7 @@ func assessRepetitionTails(runs []Result, expected int, assess func(Result) *Qua
 	for _, run := range runs {
 		start, err := time.Parse(time.RFC3339Nano, run.StartedAt)
 		if err != nil || run.ElapsedSeconds <= 0 || math.IsNaN(run.ElapsedSeconds) || math.IsInf(run.ElapsedSeconds, 0) ||
-			run.ElapsedSeconds > float64(math.MaxInt64)/float64(time.Second) ||
+			run.ElapsedSeconds >= float64(math.MaxInt64)/float64(time.Second) ||
 			(!previousEnd.IsZero() && start.Before(previousEnd.Add(-time.Millisecond))) {
 			out.Reason = "Observation repetitions have missing or overlapping time evidence."
 			return out
@@ -111,7 +111,8 @@ func repetitionWindowTails(run Result) (statistics.TailBlock, statistics.TailBlo
 		}
 		r, j := w.LatencyTail.Requests, w.LatencyTail.Journeys
 		// Check before addition to avoid overflow on untrusted artifacts.
-		if r.Samples > run.Metrics.Total-req.Samples || j.Samples > run.Journeys.Total-journey.Samples {
+		if run.Metrics.Total < req.Samples || run.Journeys.Total < journey.Samples ||
+			r.Samples > run.Metrics.Total-req.Samples || j.Samples > run.Journeys.Total-journey.Samples {
 			return req, journey, false
 		}
 		req.Samples += r.Samples
