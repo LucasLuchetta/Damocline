@@ -361,6 +361,7 @@ func TestSchemaTwentyTwoRequiresReconciledWindowJourneyLedger(t *testing.T) {
 	r.StatisticalMethods = CurrentStatisticalMethods()
 	r.Config.WindowDuration = "1s"
 	r.Config.Mode = "arrival"
+	r.Config.ArrivalRate = 2
 	r.Config.ConnectionPolicy = "reuse"
 	r.Config.MaxErrorRate = 0.01
 	r.Config.Users, r.Config.MaxRPS, r.Config.P95LimitMS = 2, 10, 100
@@ -1042,5 +1043,36 @@ func TestHTTPTraceTransportRetryInvariants(t *testing.T) {
 		if validHTTPTrace(trace, 36) {
 			t.Errorf("%s: expected invalid trace", name)
 		}
+	}
+}
+
+func TestCompleteArrivalScheduleRejectsMissingSlot(t *testing.T) {
+	r := Result{SchemaVersion: 41, Outcome: "FAIL",
+		Config: RunConfig{Mode: "arrival", Duration: "15s", ArrivalRate: 32},
+		ArrivalsScheduled: 479,
+	}
+	if validCompleteArrivalSchedule(r) {
+		t.Fatal("479 of 480 configured slots accepted")
+	}
+	if q := AssessQuality(r); q.State != QualityInvalid || !containsFinding(q.Findings, "Scheduled arrivals do not match the configured observation duration and arrival rate.") {
+		t.Fatalf("incomplete schedule not invalidated: %+v", q)
+	}
+	r.ArrivalsScheduled = 480
+	if !validCompleteArrivalSchedule(r) {
+		t.Fatal("complete schedule rejected")
+	}
+	r.ArrivalsScheduled = 481
+	if validCompleteArrivalSchedule(r) {
+		t.Fatal("extra slot accepted")
+	}
+	r.ArrivalsScheduled = 479
+	r.Outcome = "ABORTED"
+	if !validCompleteArrivalSchedule(r) {
+		t.Fatal("externally aborted partial schedule rejected")
+	}
+	r.Outcome = "PASS"
+	r.SchemaVersion = 40
+	if !validCompleteArrivalSchedule(r) {
+		t.Fatal("legacy schedule compatibility changed")
 	}
 }
