@@ -39,3 +39,77 @@ and are not signatures. No RQ criterion is promoted to MET.
   on one Docker host, not the complete RQ-3 matrix. Then execute a
   physically separate LAN reference, expand to authenticated and heavy
   journeys, predeclare repeat/load controls and retain negative outcomes.
+
+
+## Subsequent controlled evidence (Labs 04–06.1)
+
+The later private ZIPs were reopened and their SHA-256 values and assessment
+counts checked. The generator and target were physically separate in the
+LAN experiments; the WordPress comparison used a single Docker host.
+All experiments used the base revision e1fa9f170e33248c17d6e0106451add2a86a0b58;
+Lab 06 additionally used a local diagnostic overlay. These are historical
+observations, not validation of the corrected release candidate.
+
+| Lab | Result | SHA-256 of private ZIP |
+| --- | --- | --- |
+| 04 WordPress | 4 counterbalanced pairs, all protocol-accepted; one throughput RED_FLAG | f702d7db4e654cf7ccf21b2540a2823b71dd0ac86a4ae0a4af7ac08ab54efa74 |
+| 05 first launch | No runs; invalid native k6 executable | 5c1833bdcf1a31167196d190072a9dc4093f15aad2e3a7341f71a372d99b1d45 |
+| 05 completed | 64 pairs, 128 measured runs, 24,808 server/client requests reconciled | 68f3d76aebd67c85d0b4019c9e1441a734c70735fc0b3a120665d2d10473b901 |
+| 06 partial | Six k6 timing probes; analysis interrupted by a field-name mismatch | 9a78d6c0da5d8efe78aab2262a35194bb89ecdb6278708f365ef01ff6f90dcf3 |
+| 06.1 completed | Six timing probes and 25 HTTP runs; 11,980 server/client requests reconciled | 3c6e509f073bfcdedff2f839d96f86a24310a3c5dcd9099b17d7c3bc0b391122 |
+
+### RQ-2/RQ-3: controlled comparison, not equivalence
+
+- Lab 04: all four pairs used one closed-loop actor, and the comparison
+  classifications were EXPLAINABLE_DIFFERENCE, RED_FLAG, CONSISTENT,
+  EXPLAINABLE_DIFFERENCE. The pair-two throughput difference remains
+  unresolved; do not infer either tool is faster or a sustainable limit.
+- Lab 05: three synthetic journeys (read, authenticated write/read, heavy
+  search), four load levels, five repetitions, plus four negative-control
+  pairs. All 128 client/server request counts matched. Damocline produced
+  42 PASS, 20 FAIL, 2 INCONCLUSIVE; all 64 reports were LIMITED quality.
+  Both tools detected the intentional non-approval conditions (38/38
+  engine-level negative screens). A recovery run starts after reset;
+  this is not proof of recovery without reset.
+- Damocline accounted for its planned schedule in 64/64 runs; k6 had an
+  additional arrival in 40/64 runs. No one-arrival correction was applied
+  to the reported data. Lab 06 reproduced this with no HTTP: five of six
+  timing probes and four of five HTTP comparisons showed one extra k6
+  arrival. This is evidence of a temporal convention difference, not
+  proof of a k6 defect. No Lab 05 group had five fully delivered
+  comparable pairs in the exploratory statistical analysis.
+- Lab 05 lost 15 and 10 late arrivals in two read/saturation runs.
+  Lab 06.1 had 12 late arrivals in the original engine's fifth run;
+  its maximal scheduler delay was about 174 ms. Restricting CPU did not
+  establish a unique cause of the spontaneous host/runtime stalls.
+- Lab 06.1 pressure repetition five recorded 479/480 planned arrivals
+  with no reported drops or cancellations. Independent requests reconciled
+  at 479, and the trace check rejected the planned-slot count. #249
+  aligned the scheduler epoch/deadline and introduced an independent
+  expected-count check. The real-host defect must be rechecked on the
+  final corrected revision; no historical pass is transferred to it.
+- Lab 06.1: 25/25 negative screens held, 14/15 traces validated, four
+  of five pressure runs met the declared pressure check. All 20 native
+  reports remained LIMITED. The paired original/instrumented and
+  instrumented/pinned intervals are exploratory only (five repetitions);
+  pressure/pinned had three comparable pairs and native/k6 had zero
+  exact-delivery pairs. No comparative confidence claim is justified.
+
+### RQ-4: authenticated controls
+
+Lab 05 recorded 4,212 synthetic drafts across both clients and all
+ownership reconciliation flags were true. The deliberate invalid-cookie
+and cross-owner controls were rejected by the reference application.
+This supports controlled ownership evidence, not an independent proof
+of every real authentication lifecycle, session rotation, or weighted
+workflow distribution on two environments.
+
+### Release implication
+
+No RQ status is promoted to MET. The two environments used different
+workloads (one WordPress read journey versus three synthetic LAN
+journeys); they cannot satisfy the same three-journey representative
+matrix. Reconcile temporal/success definitions in advance, validate the
+fixed scheduler, and complete the matrix on a second independent server
+and network. Preserve all raw outcomes, with private target data kept
+outside Git. A passing regular CI does not replace these experiments.
