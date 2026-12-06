@@ -320,12 +320,12 @@ func runWithTransportAndIdentity(parent context.Context, v config.Validated, tra
 	// Stop admitting new work at the configured boundary, then allow any
 	// already-started journey a bounded time to finish.
 	drainAllowance := drainDuration(v)
-	ctx, cancel := context.WithTimeout(parent, v.Duration+drainAllowance)
+	ctx, cancel := context.WithDeadline(parent, scheduleDeadline.Add(drainAllowance))
 	defer cancel()
 	generatorMonitor := generatorhealth.StartWithGuardrails(250*time.Millisecond, v.GeneratorGuardrails, func(generatorhealth.GuardrailTrigger) {
 		cancel()
 	})
-	scheduleCtx, cancelSchedule := context.WithTimeout(ctx, v.Duration)
+	scheduleCtx, cancelSchedule := context.WithDeadline(ctx, scheduleDeadline)
 	defer cancelSchedule()
 	coll := newCollector(v, started)
 	ticker := time.NewTicker(time.Second / time.Duration(v.Scenario.MaxRPS))
@@ -537,7 +537,7 @@ func runWithTransportAndIdentity(parent context.Context, v config.Validated, tra
 			}(clients[i], i)
 		}
 		var arrivalOrdinal uint64
-		arrivalStats = scheduler.Drive(scheduleCtx, v.Duration, v.Scenario.ArrivalRate, func() bool {
+		arrivalStats = scheduler.DriveAt(scheduleCtx, started, v.Duration, v.Scenario.ArrivalRate, func() bool {
 			profileIndex := selector.next()
 			if len(v.Scenario.Profiles) > 0 {
 				coll.addProfileStart(v.Profiles[profileIndex].Name)
@@ -783,9 +783,12 @@ func runWithTransportAndIdentity(parent context.Context, v config.Validated, tra
 	if arrivalStats.CancelledBeforeAdmission > 0 {
 		result.Warnings = append(result.Warnings, "Planned arrivals not admitted before external test cancellation are counted separately from scheduler-late and busy-worker drops.")
 	}
-	if v.Scenario.Mode == "arrival" && !arrivalStats.Consistent() {
-		result.Outcome = "INCONCLUSIVE"
-		result.Warnings = append(result.Warnings, "Arrival counts did not reconcile: treat measurements as invalid.")
+	if v.Scenario.Mode == "arrival" && (!arrivalStats.Consistent() ||
+		(result.Outcome != "ABORTED" && arrivalStats.Planned != scheduler.ExpectedCount(v.Duration, v.Scenario.ArrivalRate))) {
+		if result.Outcome != "ABORTED" {
+			result.Outcome = "INCONCLUSIVE"
+		}
+		result.Warnings = append(result.Warnings, "Arrival counts did not reconcile with the observation schedule: treat measurements as invalid.")
 	}
 	if agg.Cancelled > 0 {
 		result.Warnings = append(result.Warnings, "In-flight requests were cancelled at the test boundary; completion statistics exclude them.")
