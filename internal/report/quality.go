@@ -91,17 +91,20 @@ func GeneratorCapacityIssue(r Result) string {
 }
 
 // validCompleteArrivalSchedule independently checks the offered workload, not
-// just conservation of the reported counters. Older reports without the
-// configured duration cannot establish this check; their existing validation
-// rules remain unchanged. An externally aborted observation is a partial plan.
+// just conservation of the reported counters. Pre-v41 artifacts retain their
+// historical rules. Current normal observations require explicit duration and
+// rate; an externally aborted observation may contain only a partial plan.
 func validCompleteArrivalSchedule(r Result) bool {
-	if r.SchemaVersion < 41 || r.Config.Mode != "arrival" || r.Outcome == "ABORTED" || r.Config.Duration == "" {
+	if r.SchemaVersion < 41 || r.Config.Mode != "arrival" || r.Outcome == "ABORTED" {
 		return true
 	}
 	duration, err := time.ParseDuration(r.Config.Duration)
-	if err != nil || duration <= 0 || r.Config.ArrivalRate <= 0 {
+	if err != nil || duration <= 0 || r.Config.ArrivalRate <= 0 ||
+		math.IsNaN(r.ObservationSeconds) || math.IsInf(r.ObservationSeconds, 0) ||
+		r.ObservationSeconds <= 0 || math.Abs(r.ObservationSeconds-duration.Seconds()) > 0.001 {
 		return false
 	}
+	// The native report rounds its observation duration to milliseconds.
 	return r.ArrivalsScheduled == scheduler.ExpectedCount(duration, r.Config.ArrivalRate)
 }
 
