@@ -375,7 +375,7 @@ func RenderProtocolReport(p CapacityProtocol, a ConfirmationAssessment, campaign
 	if a.ConditionalPlanningUsers != nil && a.ConditionalDemandMarginUsers != nil {
 		fmt.Fprintf(&b, "Applying the declared %.1f%% reserve to the candidate that passed all required campaigns gives a **conditional arithmetic planning level of %d VUs** and a conditional difference of **%s VUs** versus projected demand. This arithmetic is conditional on the recorded outcomes and does not by itself establish sustainable capacity.\n\n", a.ReservePercent, *a.ConditionalPlanningUsers, formatSignedMargin(*a.ConditionalDemandMarginUsers))
 	} else {
-		b.WriteString("No conditional planning level or demand margin is calculated because the candidate did not pass all required confirmation campaigns.\n\n")
+		b.WriteString("No conditional planning level or demand margin is calculated because required confirmation outcomes or measurement quality are insufficient.\n\n")
 	}
 	if a.RecommendedOperatingUsers == nil {
 		b.WriteString("No operational capacity recommendation or operational demand margin is established by this evidence.\n\n")
