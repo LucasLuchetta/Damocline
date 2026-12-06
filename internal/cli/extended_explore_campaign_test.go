@@ -145,12 +145,22 @@ func TestExtendedExploreAcceptedWithCoverageForEveryLevel(t *testing.T) {
 		}
 	}
 	assessment, err := capacitygoal.Evaluate(saved, capacitygoal.Goal{PeakUsers: 80})
-	if err != nil || assessment.State != "SHORT_TRIAL_TARGET_PASSED" || !strings.Contains(strings.Join(assessment.Findings, " "), "above the standard 50 VU ceiling") {
-		t.Fatalf("offline goal assessment: %+v %v", assessment, err)
+	// The coverage stub authorizes execution of the extended envelope;
+	// it is not an independent workload-specific generator qualification.
+	// Retain observed probe passes without upgrading LIMITED evidence.
+	for _, r := range saved.Probes[1].Runs {
+		if r.Quality == nil || r.Quality.State != report.QualityLimited || report.AssessQuality(r).State != report.QualityLimited {
+			t.Fatalf("expected limited quality from the unqualified fixture: %+v", r.Quality)
+		}
+	}
+	if err != nil || assessment.State != "INSUFFICIENT_EVIDENCE" ||
+		!strings.Contains(strings.Join(assessment.Findings, " "), "above the standard 50 VU ceiling") ||
+		!strings.Contains(strings.Join(assessment.Findings, " "), "valid recorded and recomputed measurement quality") {
+		t.Fatalf("offline goal assessment must not promote stubbed calibration: %+v %v", assessment, err)
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := Run([]string{"goal", "--file", out, "--peak-users", "80"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "extended load envelope") {
+	if code := Run([]string{"goal", "--file", out, "--peak-users", "80"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "extended load envelope") || !strings.Contains(stdout.String(), "INSUFFICIENT_EVIDENCE") {
 		t.Fatalf("goal command did not state the extended envelope: code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
 	}
 	tampered := saved
