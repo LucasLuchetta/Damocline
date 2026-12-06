@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"time"
 
 	"github.com/LucasLuchetta/Damocline/internal/explorer"
@@ -63,14 +64,14 @@ func Evaluate(ex explorer.Result, g Goal) (Assessment, error) {
 		return Assessment{}, err
 	}
 	if ex.SchemaVersion < 1 || ex.SchemaVersion > explorer.CurrentSchemaVersion || ex.Scenario == "" || ex.MaxUsers < ex.MinUsers || ex.MinUsers < 1 || ex.MaxUsers < 1 ||
-		ex.Repeats < 2 || len(ex.Probes) == 0 {
+		ex.Repeats < 2 || ex.Repeats > 4 || len(ex.Probes) == 0 {
 		return Assessment{}, errors.New("invalid or empty capacity exploration: expected repeated schema-v1 to schema-v3 probes")
 	}
 	if err := explorer.ValidateEnvelope(ex); err != nil {
 		return Assessment{}, err
 	}
 	stage, err := time.ParseDuration(ex.StageDuration)
-	if err != nil || stage <= 0 {
+	if err != nil || stage < 10*time.Second || stage > 3*time.Minute {
 		return Assessment{}, errors.New("missing or invalid stage duration")
 	}
 	a := Assessment{
@@ -96,11 +97,13 @@ func Evaluate(ex explorer.Result, g Goal) (Assessment, error) {
 		return a, nil
 	}
 	var matched *explorer.Probe
+	seenLevels := make(map[int]bool, len(ex.Probes))
 	for idx := range ex.Probes {
 		p := &ex.Probes[idx]
-		if p.Users <= 0 || p.Users > ex.MaxUsers {
-			return Assessment{}, errors.New("capacity report contains a probe outside its declared bounds")
+		if p.Users < ex.MinUsers || p.Users > ex.MaxUsers || seenLevels[p.Users] {
+			return Assessment{}, errors.New("capacity report contains a duplicate probe or one outside its declared bounds")
 		}
+		seenLevels[p.Users] = true
 		if p.Users == target {
 			if matched != nil {
 				return Assessment{}, errors.New("duplicate target probe is ambiguous")
@@ -123,28 +126,33 @@ func Evaluate(ex explorer.Result, g Goal) (Assessment, error) {
 		a.Findings = append(a.Findings, "Target-stage result contains no run observations.")
 		return a, nil
 	}
-	if matched.Status == "FAIL" {
-		for _, r := range matched.Runs {
-			if r.Config.Users != target || r.Config.Mode != "closed" || r.Outcome != "FAIL" ||
-				!adequateGenerator(r) {
-				a.Findings = append(a.Findings, "Target-stage failure cannot be attributed to the application from this report (workload or generator invalid).")
-				return a, nil
-			}
+	if matched.Status != "PASS" && matched.Status != "FAIL" {
+		a.Findings = append(a.Findings, "The exact target has no supported terminal probe label.")
+		return a, nil
+	}
+	if len(matched.Runs) > ex.Repeats || matched.Status == "PASS" && len(matched.Runs) != ex.Repeats {
+		a.Findings = append(a.Findings, "The exact target run count does not match its declared repetition schedule.")
+		return a, nil
+	}
+	if issue := closedProbeDesignIssue(ex, *matched, stage); issue != "" {
+		a.Findings = append(a.Findings, issue)
+		return a, nil
+	}
+	for index, r := range matched.Runs {
+		expected := "PASS"
+		if matched.Status == "FAIL" && index == len(matched.Runs)-1 {
+			expected = "FAIL"
 		}
+		if issue := closedGoalRunIssue(r, expected, report.AssessQuality); issue != "" {
+			a.Findings = append(a.Findings, issue)
+			return a, nil
+		}
+	}
+	if matched.Status == "FAIL" {
 		a.State = "SLO_MISSED_AT_TESTED_TARGET"
 		a.Findings = append(a.Findings, fmt.Sprintf("At %d synthetic VUs, a recorded trial missed configured objectives. This does not identify a hardware bottleneck.", target))
 		a.Next = append([]string{"Investigate failed steps, error reasons, and resource telemetry before changing infrastructure."}, a.Next...)
 		return a, nil
-	}
-	if matched.Status != "PASS" || len(matched.Runs) < ex.Repeats {
-		a.Findings = append(a.Findings, "The target load was not confirmed by the required number of passing trials.")
-		return a, nil
-	}
-	for _, r := range matched.Runs {
-		if r.Outcome != "PASS" || r.Config.Users != target || r.Config.Mode != "closed" || !adequateGenerator(r) {
-			a.Findings = append(a.Findings, "One or more target trials has missing/invalid generator data or a client-side load ceiling; this is not verified workload delivery.")
-			return a, nil
-		}
 	}
 	a.State = "SHORT_TRIAL_TARGET_PASSED"
 	a.Findings = append(a.Findings, fmt.Sprintf("%d short synthetic trials at the exact %d-VU target passed their configured criteria. Sustained capacity and the real-user workload equivalence remain unverified.", len(matched.Runs), target))
@@ -154,6 +162,55 @@ func Evaluate(ex explorer.Result, g Goal) (Assessment, error) {
 	return a, nil
 }
 
-func adequateGenerator(r report.Result) bool {
-	return report.GeneratorEvidenceIssue(r) == ""
+// closedProbeDesignIssue checks the exact native runs rather than the saved
+// explorer summary. Historical artifacts remain readable, but absent native
+// evidence cannot support a positive or application-failure conclusion.
+func closedProbeDesignIssue(ex explorer.Result, probe explorer.Probe, stage time.Duration) string {
+	if ex.Target == "" {
+		return "The exploration lacks a declared target identity; sustained capacity and even the short-trial claim remain unverified."
+	}
+	first := probe.Runs[0]
+	var previousEnd time.Time
+	for _, run := range probe.Runs {
+		if !assessableRunSchema(run.SchemaVersion) {
+			return "The exact target lacks a supported native report schema; historical labels are descriptive only."
+		}
+		duration, err := time.ParseDuration(run.Config.Duration)
+		if err != nil || duration != stage || run.ObservationSeconds != stage.Seconds() ||
+			run.Config.Mode != "closed" || run.Config.Users != probe.Users ||
+			run.Name != ex.Scenario || run.Target != ex.Target || run.Config.WorkloadFingerprint == "" ||
+			!reflect.DeepEqual(run.Config, first.Config) || run.GeneratorIdentity != first.GeneratorIdentity {
+			return "The exact target trials do not share the declared workload, generator, target and full observation design."
+		}
+		start, err := time.Parse(time.RFC3339Nano, run.StartedAt)
+		if err != nil || run.ElapsedSeconds < run.ObservationSeconds || math.IsNaN(run.ElapsedSeconds) ||
+			math.IsInf(run.ElapsedSeconds, 0) || run.ElapsedSeconds > 24*60*60 ||
+			(!previousEnd.IsZero() && start.Before(previousEnd.Add(-time.Millisecond))) {
+			return "The exact target lacks distinct, chronological and non-overlapping trial timestamps."
+		}
+		previousEnd = start.Add(time.Duration(run.ElapsedSeconds * float64(time.Second)))
+	}
+	return ""
+}
+
+func closedGoalRunIssue(run report.Result, expected string, assess func(report.Result) *report.Quality) string {
+	q := assess(run)
+	if run.Quality == nil || run.Quality.State != report.QualityValid || q == nil || q.State != report.QualityValid {
+		return "The exact target lacks valid recorded and recomputed measurement quality; it cannot establish an application outcome."
+	}
+	if issue := report.GeneratorCapacityIssue(run); issue != "" {
+		return issue
+	}
+	if issue := savedRunCoverageIssue(run); issue != "" {
+		return issue
+	}
+	if run.Config.P95LimitMS <= 0 || math.IsNaN(run.Config.P95LimitMS) || math.IsInf(run.Config.P95LimitMS, 0) ||
+		run.Config.JourneyLatencyLimitMS() <= 0 || math.IsNaN(run.Config.JourneyLatencyLimitMS()) || math.IsInf(run.Config.JourneyLatencyLimitMS(), 0) ||
+		run.Config.MaxErrorRate < 0 || run.Config.MaxErrorRate >= 1 || math.IsNaN(run.Config.MaxErrorRate) || math.IsInf(run.Config.MaxErrorRate, 0) {
+		return "The exact target lacks finite, usable latency and error objectives."
+	}
+	if run.Outcome != expected || (expected == "FAIL") != savedRunSLOBreach(run) {
+		return "The saved probe label or native outcome disagrees with the recomputed objective evidence."
+	}
+	return ""
 }
