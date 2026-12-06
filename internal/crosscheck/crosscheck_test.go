@@ -58,11 +58,11 @@ func TestNginxLogMatches(t *testing.T) {
 	}
 }
 
-func TestCountMismatchAndServerSlowerThanClient(t *testing.T) {
+func TestCountMismatchPreventsLatencyComparison(t *testing.T) {
 	p, _ := ParseLog(strings.NewReader(nginxLines(runStart, 80, 200, "/", 0.5)), FormatNginx)
 	r, _ := Compare(runReport(100, 0, 25), p, FormatNginx, DefaultOptions())
-	if r.Overall != Mismatch || find(t, r, "requests").Verdict != Mismatch || find(t, r, "p95_ms").Verdict != Mismatch {
-		t.Fatalf("expected mismatches\n%s", Markdown(r))
+	if r.Overall != Mismatch || find(t, r, "requests").Verdict != Mismatch || find(t, r, "p95_ms").Verdict != NotAssessable {
+		t.Fatalf("expected count mismatch and unassessable latency\n%s", Markdown(r))
 	}
 }
 
@@ -115,5 +115,17 @@ func TestUnknownFormatAndBadRun(t *testing.T) {
 	}
 	if _, err := ParsePathMap("noequals"); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func TestReconciledPopulationStillDetectsLatencyMismatch(t *testing.T) {
+	p, err := ParseLog(strings.NewReader(nginxLines(runStart, 100, 200, "/", 0.5)), FormatNginx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Compare(runReport(100, 0, 25), p, FormatNginx, DefaultOptions())
+	if err != nil || r.Overall != Mismatch || find(t, r, "requests").Verdict != Match ||
+		find(t, r, "p95_ms").Verdict != Mismatch {
+		t.Fatalf("reconciled latency contradiction was hidden: %v\n%s", err, Markdown(r))
 	}
 }
