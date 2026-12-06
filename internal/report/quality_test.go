@@ -1048,7 +1048,7 @@ func TestHTTPTraceTransportRetryInvariants(t *testing.T) {
 
 func TestCompleteArrivalScheduleRejectsMissingSlot(t *testing.T) {
 	r := Result{SchemaVersion: 41, Outcome: "FAIL",
-		Config: RunConfig{Mode: "arrival", Duration: "15s", ArrivalRate: 32},
+		Config:            RunConfig{Mode: "arrival", Duration: "15s", ArrivalRate: 32},
 		ArrivalsScheduled: 479,
 	}
 	if validCompleteArrivalSchedule(r) {
