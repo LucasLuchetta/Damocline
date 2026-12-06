@@ -71,12 +71,12 @@ damocline compare-external --damocline run.json --k6-summary k6.json --report-ou
 
 Results:
 
-- `CONSISTENT`: within tolerance (throughput 10%, error rate 0.01, p95 15%).
-- `EXPLAINABLE_DIFFERENCE`: expected from definitions. For example, k6
+- `CONSISTENT`: within tolerance (throughput 10%, error rate 0.01, p95 15%), provided no external objective breach contradicts a native PASS. A comparison tolerance never overrides an SLO.
+- `EXPLAINABLE_DIFFERENCE`: a plausible explanation, not established equivalence. For example, k6
   `http_req_duration` excludes blocked, DNS, connect and TLS time.
 - `RED_FLAG`: Damocline approved a level where k6 fails the same criteria,
-  or k6 delivered materially more throughput at the same VUs. That points to
-  a Damocline generator limit. Exit code 1.
+  or k6 delivered materially more throughput at the same VUs. This may indicate
+  a generator limit or another workload difference; investigate before attribution. Exit code 1.
 - `NOT_COMPARABLE`: different VU counts, a non-closed mode, missing
   metrics, or incomplete or unverified business checks.
 
@@ -96,7 +96,10 @@ matching generated checks. When the evidence is incomplete, the JSON
 omits `k6_would_pass` and the Markdown report says it is not assessable.
 Check labels identify the generator's declared rules. They do not
 authenticate the summary, verify environment values, or establish the
-representativeness of the target.
+representativeness of the target. The `k6_would_pass` field describes recorded
+request-level objectives and checks only; it does not establish journey-level
+success, independent ledger reconciliation, sustainable capacity or equivalent
+offered workload.
 
 ## Generator on a separate, monitored machine
 

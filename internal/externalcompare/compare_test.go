@@ -167,3 +167,42 @@ func TestK6Script(t *testing.T) {
 		t.Fatal("arrival mode must be rejected")
 	}
 }
+
+func TestObjectiveBreachOverridesComparisonTolerance(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		p95    float64
+		err    float64
+		k6P95  float64
+		k6Err  float64
+		metric string
+	}{
+		{name: "error rate just above objective", p95: 200, err: 0.009, k6P95: 200, k6Err: 0.011, metric: "error_rate"},
+		{name: "latency just above objective", p95: 499, err: 0, k6P95: 501, k6Err: 0, metric: "p95_ms"},
+		{name: "native pass contradicts its own metrics", p95: 510, err: 0, k6P95: 505, k6Err: 0, metric: "p95_ms"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := summary(t, fmt.Sprintf(`{"metrics":{"http_reqs":{"count":1000,"rate":10},"http_req_failed":{"value":%g},"http_req_duration":{"p(95)":%g},"vus_max":{"max":10}}}`, tc.k6Err, tc.k6P95))
+			r := Compare(run(1000, tc.p95, tc.err, "PASS"), s, DefaultOptions())
+			if r.Overall != RedFlag || r.K6WouldPass == nil || *r.K6WouldPass {
+				t.Fatal(Markdown(r))
+			}
+			for _, c := range r.Checks {
+				if c.Metric == tc.metric && c.Classification == RedFlag {
+					return
+				}
+			}
+			t.Fatalf("breach did not take precedence: %s", Markdown(r))
+		})
+	}
+}
+
+func TestObjectiveBoundaryDoesNotBecomeRedFlag(t *testing.T) {
+	s := summary(t, `{"metrics":{"http_reqs":{"count":1000,"rate":10},"http_req_failed":{"value":0.01},"http_req_duration":{"p(95)":500},"vus_max":{"max":10}}}`)
+	r := Compare(run(1000, 499, 0.009, "PASS"), s, DefaultOptions())
+	for _, c := range r.Checks {
+		if c.Classification == RedFlag {
+			t.Fatalf("equality with configured limit is not a strict breach: %+v", c)
+		}
+	}
+}
