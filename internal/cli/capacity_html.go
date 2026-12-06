@@ -45,8 +45,6 @@ func executiveOutcome(a capacityplan.Assessment) string {
 		return outcomeInvalid
 	case a.Demand == nil:
 		return outcomeNoDemand
-	case a.State == "GOAL_MET_UNDER_TESTED_CONDITIONS":
-		return outcomeMet
 	case a.Audit.State == "OBSERVED_FAIL" && a.Demand.TestedUsers <= a.Demand.TargetUsers:
 		// A measured breach at or below the requested demand refutes it.
 		return outcomeNotMet

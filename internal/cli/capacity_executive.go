@@ -123,13 +123,13 @@ func buildExecutiveSummary(in htmlReportInput) executiveSummary {
 	case firstFail < 0 && highestPass < 0:
 		s.Limit = "No measured level recorded a pass or fail outcome, so no limit was observed."
 	case firstFail < 0:
-		s.Limit = fmt.Sprintf("No failing level was observed up to %d virtual users; the limit is above the tested range and is unknown.", levels[len(levels)-1].Users)
+		s.Limit = fmt.Sprintf("No failing level was observed up to %d virtual users; higher levels remain untested.", levels[len(levels)-1].Users)
 	case highestPass < 0:
 		f := levels[firstFail]
-		s.Limit = fmt.Sprintf("Even the lowest measured level (%d virtual users) breached its objectives (worst request p95 %s ms, errors %s%%); the limit is below the tested range.", f.Users, fmtNum(f.P95MS, 0), fmtNum(f.Errors*100, 2))
+		s.Limit = fmt.Sprintf("Even the lowest measured level (%d virtual users) breached its objectives (worst request p95 %s ms, errors %s%%); no capacity bound is established.", f.Users, fmtNum(f.P95MS, 0), fmtNum(f.Errors*100, 2))
 	default:
 		p, f := levels[highestPass], levels[firstFail]
-		s.Limit = fmt.Sprintf("Observed limit (knee): every measurement passed at %d virtual users, and objectives were breached at %d virtual users (worst request p95 %s ms, errors %s%%). The limit lies between these levels; short exploration probes are not approvals.", p.Users, f.Users, fmtNum(f.P95MS, 0), fmtNum(f.Errors*100, 2))
+		s.Limit = fmt.Sprintf("Observed limit (knee): every measurement passed at %d virtual users, and objectives were breached at %d virtual users (worst request p95 %s ms, errors %s%%). These are observed outcomes, not a validated capacity bracket; short exploration probes are not approvals.", p.Users, f.Users, fmtNum(f.P95MS, 0), fmtNum(f.Errors*100, 2))
 	}
 
 	var saturation []string

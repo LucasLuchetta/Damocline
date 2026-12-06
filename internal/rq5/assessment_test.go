@@ -208,3 +208,21 @@ func TestJointCapacityDecisionRequiresObservedAndAllFourBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestUnresolvedTransportBlocksQualification(t *testing.T) {
+	for _, d := range []report.HTTPDiagnostics{
+		{NetworkTimeouts: 1},
+		{DNSFailures: 1},
+		{ConnectionFailures: 1},
+		{TLSFailures: 1},
+		{TransportFailures: 1},
+	} {
+		if !hasUnresolvedTransport(report.Result{Metrics: report.MetricSet{HTTP: d}}) {
+			t.Fatalf("ambiguous transport accepted: %+v", d)
+		}
+	}
+	run := report.Result{Steps: []report.StepResult{{HTTPTrace: report.HTTPTrace{TransportRetryCount: 1}}}}
+	if !hasUnresolvedTransport(run) || hasUnresolvedTransport(report.Result{}) {
+		t.Fatal("transparent retry must block; absence of transport events must not")
+	}
+}

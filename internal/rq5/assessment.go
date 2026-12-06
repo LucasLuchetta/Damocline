@@ -170,6 +170,10 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 				return out, nil
 			}
 			for phaseIndex, phase := range trial.phases {
+				if hasUnresolvedTransport(phase) {
+					out.Reason = "Transport failures or transparent retries require independently reconciled delivery evidence."
+					return out, nil
+				}
 				start, end, ok := phaseTimes(phase)
 				if !ok || !start.After(sealed) || (!previousStart.IsZero() && !start.After(previousStart)) {
 					out.Reason = "Missing, invalid, duplicate, out-of-order or pre-seal phase timestamp."
@@ -189,7 +193,6 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 		}
 	}
 	out.Repetitions = len(observations)
-	out.ObservedState = "OBSERVED_EXACT_TARGET_PASS"
 	tails := report.AssessRepetitionTails(observations, p.Campaigns*p.RepetitionsPerCampaign)
 	out.Tails = &tails
 	out.Reason = tails.Reason
@@ -201,6 +204,7 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 			out.Reason = "Unable to establish joint objective evidence: " + err.Error()
 			return out, nil
 		}
+		out.ObservedState = "OBSERVED_EXACT_TARGET_PASS"
 		out.Objectives = bounds
 		out.Reason = "At least one simultaneous upper bound does not establish its declared latency or error budget."
 		applyJointDecision(&out, tails, bounds)
@@ -224,13 +228,29 @@ func supportsTailBudget(tails report.RepetitionTailAssessment) bool {
 		tails.Journeys.Upper95 >= 0 && tails.Journeys.Upper95 < 0.05
 }
 
+// A native report alone cannot establish delivery across ambiguous network failures
+// or transparent retries. Do not interpret these as application capacity evidence.
+func hasUnresolvedTransport(run report.Result) bool {
+	d := run.Metrics.HTTP
+	if d.NetworkTimeouts != 0 || d.DNSFailures != 0 || d.ConnectionFailures != 0 || d.TLSFailures != 0 || d.TransportFailures != 0 {
+		return true
+	}
+	for _, step := range run.Steps {
+		if step.HTTPTrace.TransportRetryCount != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func phaseTimes(run report.Result) (time.Time, time.Time, bool) {
 	start, err := time.Parse(time.RFC3339Nano, run.StartedAt)
 	if err != nil || start.IsZero() || !finite(run.ElapsedSeconds) || run.ElapsedSeconds <= 0 ||
 		run.ElapsedSeconds > 24*60*60 {
 		return time.Time{}, time.Time{}, false
 	}
-	return start, start.Add(time.Duration(run.ElapsedSeconds * float64(time.Second))), true
+	end := start.Add(time.Duration(run.ElapsedSeconds * float64(time.Second)))
+	return start, end, end.After(start)
 }
 
 func matchesObservation(p Protocol, run report.Result) bool {
