@@ -41,6 +41,7 @@ type JourneyStartAssessment struct {
 	GrowthPercent                 float64
 	ReservePercent                float64
 	State                         string
+	ObservedState                 string `json:"observed_state,omitempty"`
 	ObservedPassingStartsPerSec   *int
 	FirstObservedFailingStartsSec *int
 	MatchedStartsPerSecond        *int
