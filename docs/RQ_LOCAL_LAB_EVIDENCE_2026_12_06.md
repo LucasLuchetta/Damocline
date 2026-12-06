@@ -113,3 +113,48 @@ matrix. Reconcile temporal/success definitions in advance, validate the
 fixed scheduler, and complete the matrix on a second independent server
 and network. Preserve all raw outcomes, with private target data kept
 outside Git. A passing regular CI does not replace these experiments.
+
+
+## Lab 07.1: corrected arrival accounting and partial-response trace regression
+
+Private ZIP SHA-256: c14a6ff7b4450b65f744f9dc9d618f20b99a9377fd1e157449eadbdd7c3f1562.
+Revision 7e8e49f55c9a3ca09f238568b44f3e66ca77bad9 (includes #252, #253, #254);
+binary SHA-256 6ee9c0478a5a67e566a28bbbd77ff4cd84091624b40381fa946780cddac0af06.
+Windows Go 1.26.3, separate LAN synthetic target. All 20 measured runs
+completed: 16 MATCH, 2 INCONCLUSIVE, 2 MISMATCH. Not certified.
+
+- 7,740 of 7,740 centered arrivals accounted for: 6,322 admitted, 1,173
+  late, 245 busy, zero pre-admission cancellations. All fifteen saturated
+  runs accounted for 480/480 even with a maximum lag of 2063.173 ms.
+  The prior 479/480 defect did not recur in this controlled scope.
+- All three light runs passed; the 503 control observed 60/60 independent
+  server 503 responses; the one-worker control recorded 239 busy drops
+  and 61 successful requests. No saturated or negative-control run passed.
+- Server/client reconciliation was exact for 18/20 runs. The two mismatches
+  were r3/pressure (87 completed client attempts, 58 server requests, 57
+  client timeouts; server 37 HTTP 200 and 21 HTTP 503, client recorded 24
+  HTTP 200 and 6 HTTP 503) and r4/pressure (229 attempts, 225 server
+  requests, 6 client timeouts; server 147 HTTP 200 and 78 HTTP 503, client
+  recorded 145 HTTP 200 and 78 HTTP 503). A completed client timeout is
+  not proof of a received server request, and a server response written
+  is not proof the client received it. Aggregate counts cannot establish
+  per-request correspondence. Both outcomes were INCONCLUSIVE/INVALID.
+- Both invalid reports show first-byte counts exceeding complete plus
+  incomplete body-phase counts: 43 vs 30 and 225 vs 223. The engine's
+  client.Do error branch omitted an incomplete response-phase observation
+  when the first byte arrived before a complete response could be parsed.
+  The correction records that phase without inventing HTTP status/body
+  measurements or modifying timeout classification. This addresses the
+  trace defect, not the client/server count discrepancies or host stalls.
+- Only one of five CPU-pressure runs met the declared competitor CPU
+  threshold (approximately 79.2%; other runs 59.2%, 8.8%, 9.5%, 36.9%).
+  The pressure intervention is not reproducibly established. No causal
+  conclusion about host scheduling is supported. The other 18 reports
+  remain LIMITED. RQ-1 through RQ-6 remain open.
+
+Future independent-ledger fault testing should correlate request IDs
+and distinguish attempted, transmitted, received, responded, and
+client-completed events; do not subtract timeouts from aggregate counts
+to force agreement. No rerun of the entire matrix is required merely
+to verify the partial-header trace fix; use deterministic unit/integration
+controls first.

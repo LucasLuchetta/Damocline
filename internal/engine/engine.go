@@ -1048,6 +1048,14 @@ func execute(parent context.Context, client *http.Client, base *url.URL, timeout
 	if err != nil {
 		d := time.Since(start)
 		traceMu.Lock()
+		// The transport can observe a first response byte but fail before
+		// parsing complete headers and returning an http.Response (for
+		// example, a deadline during header receipt). Account for that
+		// incomplete phase without inventing a status or a parsed body.
+		if !firstByte.IsZero() {
+			trace.BodyMS += ms(time.Since(firstByte))
+			trace.BodyIncompleteCount++
+		}
 		trace.CompleteCount++
 		trace.CompleteMS += ms(d)
 		observedTrace := trace
