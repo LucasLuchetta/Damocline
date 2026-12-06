@@ -1,0 +1,269 @@
+package rq5
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/LucasLuchetta/Damocline/internal/arrivalcampaign"
+	"github.com/LucasLuchetta/Damocline/internal/campaign"
+	"github.com/LucasLuchetta/Damocline/internal/capacitygoal"
+	"github.com/LucasLuchetta/Damocline/internal/capacityplan"
+	"github.com/LucasLuchetta/Damocline/internal/jsonartifact"
+	"github.com/LucasLuchetta/Damocline/internal/report"
+)
+
+type Assessment struct {
+	SchemaVersion int                              `json:"schema_version"`
+	ProtocolID    string                           `json:"protocol_id"`
+	State         string                           `json:"state"`
+	Campaigns     int                              `json:"campaigns"`
+	Repetitions   int                              `json:"repetitions"`
+	SourceSHA256  []string                         `json:"source_sha256"`
+	Tails         *report.RepetitionTailAssessment `json:"repetition_tails,omitempty"`
+	Reason        string                           `json:"reason"`
+	Limitations   []string                         `json:"limitations"`
+}
+
+type trialEvidence struct {
+	id          string
+	observation report.Result
+	phases      []report.Result
+}
+
+type campaignEvidence struct {
+	design []byte
+	trials []trialEvidence
+	passed bool
+}
+
+func Assess(p Protocol, artifacts [][]byte) (Assessment, error) {
+	return assess(p, artifacts, decodeCampaign)
+}
+
+func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campaignEvidence, error)) (Assessment, error) {
+	if err := Verify(p); err != nil {
+		return Assessment{}, err
+	}
+	out := Assessment{
+		SchemaVersion: 1, ProtocolID: p.ID, State: "INCONCLUSIVE", Campaigns: len(artifacts),
+		SourceSHA256: []string{},
+		Limitations: []string{
+			"Local protocol seals and source digests do not authenticate producers, clocks or predeclaration.",
+			"Resets and gaps are declared design controls, not proof of independence or representativeness.",
+			"Conditional tail evidence is not a capacity certification, error-budget guarantee or infrastructure recommendation.",
+		},
+	}
+	if len(artifacts) != p.Campaigns {
+		out.Reason = "Exactly the predeclared number of campaigns is required; do not replace failed or missing campaigns."
+		return out, nil
+	}
+	total := 0
+	digests := make(map[string]bool, len(artifacts))
+	for _, raw := range artifacts {
+		if len(raw) == 0 || len(raw) > MaxFileBytes || len(raw) > MaxTotalBytes-total {
+			return Assessment{}, errors.New("campaign artifact resource limit exceeded")
+		}
+		total += len(raw)
+		d := fmt.Sprintf("sha256:%x", sha256.Sum256(raw))
+		out.SourceSHA256 = append(out.SourceSHA256, d)
+		if digests[d] {
+			out.Reason = "Duplicate campaign artifact cannot count as independent evidence."
+			return out, nil
+		}
+		digests[d] = true
+	}
+	sealed, _ := time.Parse(time.RFC3339Nano, p.SealedAt)
+	gap, _ := time.ParseDuration(p.MinimumGap)
+	seen := make(map[string]bool)
+	var design []byte
+	var previousEnd time.Time
+	var observations []report.Result
+	for index, raw := range artifacts {
+		evidence, err := decode(p, raw)
+		if err != nil {
+			out.Reason = fmt.Sprintf("Campaign %d did not pass native artifact replay: %v", index+1, err)
+			return out, nil
+		}
+		if !evidence.passed || len(evidence.trials) != p.RepetitionsPerCampaign {
+			out.Reason = fmt.Sprintf("Campaign %d lacks all predeclared passing native trials.", index+1)
+			return out, nil
+		}
+		if len(evidence.design) == 0 || (design != nil && !bytes.Equal(design, evidence.design)) {
+			out.Reason = "Campaign designs differ; observation counts cannot be combined."
+			return out, nil
+		}
+		design = evidence.design
+		for _, trial := range evidence.trials {
+			if trial.id == "" || seen[trial.id] {
+				out.Reason = "Missing or reused trial identity."
+				return out, nil
+			}
+			seen[trial.id] = true
+			if len(trial.phases) == 0 || !matchesObservation(p, trial.observation) {
+				out.Reason = "A trial lacks its declared observation design."
+				return out, nil
+			}
+			for phaseIndex, phase := range trial.phases {
+				start, end, ok := phaseTimes(phase)
+				if !ok || start.Before(sealed) {
+					out.Reason = "Missing, invalid or pre-seal phase timestamp."
+					return out, nil
+				}
+				minimum := previousEnd
+				if phaseIndex == 0 {
+					minimum = minimum.Add(gap)
+				}
+				if !previousEnd.IsZero() && start.Before(minimum.Add(-time.Millisecond)) {
+					out.Reason = "Phases overlap or the declared inter-trial gap is missing."
+					return out, nil
+				}
+				previousEnd = end
+			}
+			observations = append(observations, trial.observation)
+		}
+	}
+	out.Repetitions = len(observations)
+	tails := report.AssessRepetitionTails(observations, p.Campaigns*p.RepetitionsPerCampaign)
+	out.Tails = &tails
+	out.Reason = tails.Reason
+	// Each upper bound uses a 2.5% one-sided error budget. Bonferroni
+	// gives at least 95% joint one-sided coverage of the two means,
+	// conditional on independence between repetitions, not within them.
+	if tails.State == "CONDITIONAL_BELOW_TAIL_BUDGET" && tails.Requests != nil && tails.Journeys != nil &&
+		tails.Requests.Upper95 < 0.05 && tails.Journeys.Upper95 < 0.05 {
+		out.State = "CONDITIONAL_STATISTICAL_SUPPORT"
+		out.Reason = "Both upper bounds are strictly below 5%; joint one-sided coverage is at least 95% under the declared independence assumption. Native capacity gates also passed; this is not certification."
+	}
+	return out, nil
+}
+
+func phaseTimes(run report.Result) (time.Time, time.Time, bool) {
+	start, err := time.Parse(time.RFC3339Nano, run.StartedAt)
+	if err != nil || start.IsZero() || !finite(run.ElapsedSeconds) || run.ElapsedSeconds <= 0 ||
+		run.ElapsedSeconds > 24*60*60 {
+		return time.Time{}, time.Time{}, false
+	}
+	return start, start.Add(time.Duration(run.ElapsedSeconds * float64(time.Second))), true
+}
+
+func matchesObservation(p Protocol, run report.Result) bool {
+	c := run.Config
+	duration, err := time.ParseDuration(p.Observation)
+	if err != nil {
+		return false
+	}
+	return run.SchemaVersion >= report.WindowLatencyTailSchemaVersion &&
+		run.Name == p.Scenario && run.Target == p.Target && run.Outcome == "PASS" &&
+		c.Mode == p.Mode && c.Users == p.WorkerLimit && c.WorkloadFingerprint == p.WorkloadFingerprint &&
+		c.WorkloadRevision == p.WorkloadRevision && c.ApplicationRevision == p.ApplicationRevision &&
+		c.Environment == p.Environment && c.MaxRPS == p.MaxRPS &&
+		c.Duration == p.Observation && c.WindowDuration == p.WindowDuration &&
+		run.ObservationSeconds == duration.Seconds() &&
+		c.P95LimitMS == p.RequestP95MS && c.JourneyLatencyLimitMS() == p.JourneyP95MS &&
+		c.MaxErrorRate == p.MaxErrorRate && (p.Mode != "arrival" || c.ArrivalRate == p.Level)
+}
+
+func decodeCampaign(p Protocol, raw []byte) (campaignEvidence, error) {
+	if err := jsonartifact.RejectDuplicateKeys(raw); err != nil {
+		return campaignEvidence{}, err
+	}
+	if err := report.ValidateMetricCountersInArtifactJSON(raw); err != nil {
+		return campaignEvidence{}, err
+	}
+	if p.Mode == "arrival" {
+		return decodeArrival(p, raw)
+	}
+	return decodeClosed(p, raw)
+}
+
+func decodeArrival(p Protocol, raw []byte) (campaignEvidence, error) {
+	if err := arrivalcampaign.ValidateArtifactJSON(raw); err != nil {
+		return campaignEvidence{}, err
+	}
+	var saved arrivalcampaign.Result
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return campaignEvidence{}, err
+	}
+	if saved.ExecutionState != "COMPLETED" || saved.PendingTrial != nil || saved.Outcome != "PASS" ||
+		saved.Repeats != p.RepetitionsPerCampaign || saved.BaseStartsPerSecond != p.Level {
+		return campaignEvidence{}, errors.New("arrival campaign is not a completed passing exact-level campaign")
+	}
+	goal := capacitygoal.JourneyStartGoal{PeakStartsPerSecond: p.Level}
+	if saved.PeakStartsPerSecond > 0 {
+		goal = capacitygoal.JourneyStartGoal{PeakStartsPerSecond: saved.PeakStartsPerSecond, GrowthPercent: saved.GrowthPercent, ReservePercent: saved.ReservePercent}
+	}
+	native, err := capacitygoal.EvaluateJourneyCampaign(saved, goal)
+	if err != nil {
+		return campaignEvidence{}, err
+	}
+	out := campaignEvidence{passed: native.State == "SUSTAINED_TARGET_PASSED_UNDER_TESTED_CONDITIONS" &&
+		native.TargetStartsPerSecond == p.Level && native.P95Robustness != nil &&
+		native.P95Robustness.Independence.State == arrivalcampaign.TrendNotDetected}
+	for _, trial := range saved.Trials {
+		t := trialEvidence{id: trial.RunID}
+		if trial.Outcome != "PASS" {
+			out.passed = false
+		}
+		count := 0
+		for _, phase := range trial.Phases {
+			t.phases = append(t.phases, phase.Run)
+			if phase.Name == "observation" && phase.EvidenceState == "PASS_OBSERVED" {
+				t.observation = phase.Run
+				count++
+			}
+		}
+		if count != 1 {
+			out.passed = false
+		}
+		out.trials = append(out.trials, t)
+	}
+	saved.StartedAt, saved.ExecutionState, saved.Outcome = "", "", ""
+	saved.Trials, saved.PendingTrial, saved.Notes, saved.P95Robustness = nil, nil, nil, nil
+	out.design, err = json.Marshal(saved)
+	return out, err
+}
+
+func decodeClosed(p Protocol, raw []byte) (campaignEvidence, error) {
+	if err := capacityplan.ValidateCampaignArtifact(raw); err != nil {
+		return campaignEvidence{}, err
+	}
+	var saved campaign.Result
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return campaignEvidence{}, err
+	}
+	if saved.ExecutionState != "COMPLETED" || saved.PendingTrial != nil || saved.Outcome != "PASS" ||
+		saved.Repeats != p.RepetitionsPerCampaign || saved.BaseUsers != p.Level {
+		return campaignEvidence{}, errors.New("closed campaign is not a completed passing exact-level campaign")
+	}
+	native, err := capacityplan.Evaluate(saved, capacitygoal.Goal{PeakUsers: p.Level})
+	if err != nil {
+		return campaignEvidence{}, err
+	}
+	out := campaignEvidence{passed: native.State == "GOAL_MET_UNDER_TESTED_CONDITIONS"}
+	for _, trial := range saved.Trials {
+		t := trialEvidence{id: trial.RunID}
+		if trial.Outcome != "PASS" {
+			out.passed = false
+		}
+		count := 0
+		for _, phase := range trial.Phases {
+			t.phases = append(t.phases, phase.Run)
+			if phase.Name == "observation" && phase.EvidenceState == "PASS_OBSERVED" {
+				t.observation = phase.Run
+				count++
+			}
+		}
+		if count != 1 {
+			out.passed = false
+		}
+		out.trials = append(out.trials, t)
+	}
+	saved.StartedAt, saved.ExecutionState, saved.Outcome = "", "", ""
+	saved.Trials, saved.PendingTrial, saved.Notes, saved.ObservationVariability = nil, nil, nil, nil
+	out.design, err = json.Marshal(saved)
+	return out, err
+}
