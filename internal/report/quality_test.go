@@ -16,7 +16,7 @@ func validSyntheticQualityRun() Result {
 	testRuntime := qualityTestRuntime()
 	return Result{
 		ElapsedSeconds: 10, ObservationSeconds: 10,
-		Config: RunConfig{Users: 10, MaxRPS: 100, Mode: "arrival", ArrivalRate: 10},
+		Config: RunConfig{Users: 10, MaxRPS: 100, Mode: "arrival", ArrivalRate: 10, Duration: "10s"},
 		Metrics: MetricSet{
 			Total: 100, Success: 100,
 			HTTP: HTTPDiagnostics{FailureClassificationVersion: 1},
@@ -1048,8 +1048,9 @@ func TestHTTPTraceTransportRetryInvariants(t *testing.T) {
 
 func TestCompleteArrivalScheduleRejectsMissingSlot(t *testing.T) {
 	r := Result{SchemaVersion: 41, Outcome: "FAIL",
-		Config:            RunConfig{Mode: "arrival", Duration: "15s", ArrivalRate: 32},
-		ArrivalsScheduled: 479,
+		Config:             RunConfig{Mode: "arrival", Duration: "15s", ArrivalRate: 32},
+		ArrivalsScheduled:  479,
+		ObservationSeconds: 15,
 	}
 	if validCompleteArrivalSchedule(r) {
 		t.Fatal("479 of 480 configured slots accepted")
@@ -1074,5 +1075,43 @@ func TestCompleteArrivalScheduleRejectsMissingSlot(t *testing.T) {
 	r.SchemaVersion = 40
 	if !validCompleteArrivalSchedule(r) {
 		t.Fatal("legacy schedule compatibility changed")
+	}
+}
+
+func TestCompleteArrivalScheduleRequiresObservationDesign(t *testing.T) {
+	base := Result{
+		SchemaVersion:      41,
+		Outcome:            "PASS",
+		Config:             RunConfig{Mode: "arrival", Duration: "15s", ArrivalRate: 32},
+		ArrivalsScheduled:  480,
+		ObservationSeconds: 15,
+	}
+	if !validCompleteArrivalSchedule(base) {
+		t.Fatal("complete observation rejected")
+	}
+	for name, mutate := range map[string]func(*Result){
+		"missing duration":   func(r *Result) { r.Config.Duration = "" },
+		"invalid duration":   func(r *Result) { r.Config.Duration = "unknown" },
+		"missing rate":       func(r *Result) { r.Config.ArrivalRate = 0 },
+		"short observation":  func(r *Result) { r.ObservationSeconds = 14.974 },
+		"absent observation": func(r *Result) { r.ObservationSeconds = 0 },
+		"nonfinite duration": func(r *Result) { r.ObservationSeconds = math.NaN() },
+		"long observation":   func(r *Result) { r.ObservationSeconds = 16 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := base
+			mutate(&r)
+			if validCompleteArrivalSchedule(r) {
+				t.Fatal("incomplete or contradictory observation accepted")
+			}
+			if q := AssessQuality(r); q.State != QualityInvalid || !containsFinding(q.Findings, "Scheduled arrivals do not match the configured observation duration and arrival rate.") {
+				t.Fatalf("missing plan evidence did not fail closed: %+v", q)
+			}
+		})
+	}
+	base.Outcome = "ABORTED"
+	base.ArrivalsScheduled = 1
+	if !validCompleteArrivalSchedule(base) {
+		t.Fatal("partial aborted ledger rejected by complete-plan check")
 	}
 }
