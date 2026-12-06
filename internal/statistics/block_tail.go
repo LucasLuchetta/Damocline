@@ -63,25 +63,48 @@ func IndependentBlockTailInterval95(blocks []TailBlock) (BlockTailInterval, erro
 // Independence between repetitions is required; dependence within each is
 // unrestricted. A representative stationary design is a separate requirement.
 func IndependentRepetitionTailInterval95(repetitions []TailBlock) (BlockTailInterval, error) {
+	p, n, err := repetitionMeanFraction(repetitions)
+	if err != nil {
+		return BlockTailInterval{}, err
+	}
+	return independentMeanFractionInterval95(p, n), nil
+}
+
+// IndependentRepetitionFractionUpper returns a one-sided Chernoff-KL
+// upper confidence bound with a caller-declared tail probability alpha.
+// Each repetition contributes one bounded fraction, irrespective of size.
+// Independence between repetitions is required, but not within them.
+func IndependentRepetitionFractionUpper(repetitions []TailBlock, alpha float64) (float64, float64, error) {
+	if math.IsNaN(alpha) || math.IsInf(alpha, 0) || alpha <= 0 || alpha >= 1 {
+		return 0, 0, errors.New("one-sided tail probability must be strictly between zero and one")
+	}
+	p, n, err := repetitionMeanFraction(repetitions)
+	if err != nil {
+		return 0, 0, err
+	}
+	return p, independentMeanFractionUpper(p, n, alpha), nil
+}
+
+func repetitionMeanFraction(repetitions []TailBlock) (float64, int, error) {
 	n := len(repetitions)
 	if n < minTailBlocks || n > maxTailBlocks {
-		return BlockTailInterval{}, errors.New("need between 2 and 100000 independent repetitions")
+		return 0, 0, errors.New("need between 2 and 100000 independent repetitions")
 	}
 	var sum float64
 	for _, r := range repetitions {
 		if r.Samples <= 0 || r.Exceedances < 0 || r.Exceedances > r.Samples {
-			return BlockTailInterval{}, errors.New("repetitions must have positive sample sizes and valid exceedance counts")
+			return 0, 0, errors.New("repetitions must have positive sample sizes and valid exceedance counts")
 		}
 		sum += float64(r.Exceedances) / float64(r.Samples)
 	}
-	return independentMeanFractionInterval95(sum/float64(n), n), nil
+	return math.Max(0, math.Min(1, sum/float64(n))), n, nil
 }
 
 func independentMeanFractionInterval95(p float64, n int) BlockTailInterval {
 	// Rounding in the sum must not move a probability out of [0,1].
 	p = math.Max(0, math.Min(1, p))
 	budget := -math.Log(0.025) / float64(n)
-	lower, upper := 0.0, 1.0
+	lower := 0.0
 	if p > 0 {
 		left, right := 0.0, p
 		for range 64 {
@@ -94,19 +117,25 @@ func independentMeanFractionInterval95(p float64, n int) BlockTailInterval {
 		}
 		lower = left
 	}
-	if p < 1 {
-		left, right := p, 1.0
-		for range 64 {
-			mid := left + (right-left)/2
-			if bernoulliKL(p, mid) > budget {
-				right = mid
-			} else {
-				left = mid
-			}
-		}
-		upper = right
-	}
+	upper := independentMeanFractionUpper(p, n, 0.025)
 	return BlockTailInterval{Blocks: n, Fraction: p, Lower95: lower, Upper95: upper}
+}
+
+func independentMeanFractionUpper(p float64, n int, alpha float64) float64 {
+	if p >= 1 {
+		return 1
+	}
+	budget := -math.Log(alpha) / float64(n)
+	left, right := p, 1.0
+	for range 64 {
+		mid := left + (right-left)/2
+		if bernoulliKL(p, mid) > budget {
+			right = mid
+		} else {
+			left = mid
+		}
+	}
+	return right
 }
 
 func bernoulliKL(p, q float64) float64 {
