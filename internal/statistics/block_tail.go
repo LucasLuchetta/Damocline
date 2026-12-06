@@ -54,7 +54,30 @@ func IndependentBlockTailInterval95(blocks []TailBlock) (BlockTailInterval, erro
 		}
 		sum += float64(b.Exceedances) / float64(size)
 	}
-	p := sum / float64(n)
+	return independentMeanFractionInterval95(sum/float64(n), n), nil
+}
+
+// IndependentRepetitionTailInterval95 estimates the mean of the per-repetition
+// exceedance fractions, weighting each complete repetition equally regardless
+// of its sample count. This is NOT the pooled request-weighted tail fraction.
+// Independence between repetitions is required; dependence within each is
+// unrestricted. A representative stationary design is a separate requirement.
+func IndependentRepetitionTailInterval95(repetitions []TailBlock) (BlockTailInterval, error) {
+	n := len(repetitions)
+	if n < minTailBlocks || n > maxTailBlocks {
+		return BlockTailInterval{}, errors.New("need between 2 and 100000 independent repetitions")
+	}
+	var sum float64
+	for _, r := range repetitions {
+		if r.Samples <= 0 || r.Exceedances < 0 || r.Exceedances > r.Samples {
+			return BlockTailInterval{}, errors.New("repetitions must have positive sample sizes and valid exceedance counts")
+		}
+		sum += float64(r.Exceedances) / float64(r.Samples)
+	}
+	return independentMeanFractionInterval95(sum/float64(n), n), nil
+}
+
+func independentMeanFractionInterval95(p float64, n int) BlockTailInterval {
 	// Rounding in the sum must not move a probability out of [0,1].
 	p = math.Max(0, math.Min(1, p))
 	budget := -math.Log(0.025) / float64(n)
@@ -83,7 +106,7 @@ func IndependentBlockTailInterval95(blocks []TailBlock) (BlockTailInterval, erro
 		}
 		upper = right
 	}
-	return BlockTailInterval{Blocks: n, Fraction: p, Lower95: lower, Upper95: upper}, nil
+	return BlockTailInterval{Blocks: n, Fraction: p, Lower95: lower, Upper95: upper}
 }
 
 func bernoulliKL(p, q float64) float64 {
