@@ -337,7 +337,7 @@ func EvaluateJourneyCampaign(saved arrivalcampaign.Result, goal JourneyStartGoal
 	}
 	assessment.P95Robustness = &robustness
 	var observations []report.Result
-	if !inProgressCheckpoint && saved.Outcome == "PASS" {
+	if !inProgressCheckpoint && allPass && saved.Outcome == "PASS" && robustness.Independence.State != arrivalcampaign.TrendDetected {
 		for _, trial := range saved.Trials {
 			for _, phase := range trial.Phases {
 				if phase.Name == "observation" && phase.EvidenceState == "PASS_OBSERVED" {
