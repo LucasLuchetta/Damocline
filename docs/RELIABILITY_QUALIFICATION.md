@@ -105,6 +105,9 @@ block-level methods and their validation are incomplete. An experimental
 of completed observations exceeding a fixed threshold without assuming
 independence within equal-sized blocks. Its simulation tests do not establish
 independence of real campaign blocks, and it is not wired into capacity verdicts.
+The [repetition-tail diagnostic](RQ5_REPETITION_TAIL.md) adds conditional
+bounds over complete observation repetitions to offline goal assessment;
+it does not yet govern capacity verdicts.
 
 - [ ] Capacity verdicts use intervals computed at block or repetition level,
       not over individually autocorrelated requests.
