@@ -217,7 +217,7 @@ func decodeArrival(p Protocol, raw []byte) (campaignEvidence, error) {
 	if err != nil {
 		return campaignEvidence{}, err
 	}
-	out := campaignEvidence{passed: native.State == "SUSTAINED_TARGET_PASSED_UNDER_TESTED_CONDITIONS" &&
+	out := campaignEvidence{passed: native.ObservedState == "OBSERVED_EXACT_TARGET_PASS" &&
 		native.TargetStartsPerSecond == p.Level && native.P95Robustness != nil &&
 		native.P95Robustness.Independence.State == arrivalcampaign.TrendNotDetected}
 	for _, trial := range saved.Trials {
@@ -260,7 +260,7 @@ func decodeClosed(p Protocol, raw []byte) (campaignEvidence, error) {
 	if err != nil {
 		return campaignEvidence{}, err
 	}
-	out := campaignEvidence{passed: native.State == "GOAL_MET_UNDER_TESTED_CONDITIONS"}
+	out := campaignEvidence{passed: native.ObservedState == "OBSERVED_EXACT_TARGET_PASS"}
 	for _, trial := range saved.Trials {
 		t := trialEvidence{id: trial.RunID}
 		if trial.Outcome != "PASS" {
