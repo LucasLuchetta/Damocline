@@ -803,6 +803,13 @@ func TestSupportedReportSchemaGoldensRoundTrip(t *testing.T) {
 				if got.Config.JourneyP95LimitMS != 8000 || got.Config.JourneyLatencyLimitMS() != 8000 {
 					t.Fatal("schema-v35 journey p95 limit was not preserved")
 				}
+			case 41:
+				if len(got.Windows) != 1 || got.Windows[0].LatencyTail == nil ||
+					got.Windows[0].LatencyTail.Requests.Exceedances != 1 ||
+					got.Windows[0].LatencyTail.Journeys.Exceedances != 0 ||
+					got.Windows[0].LatencyTail.Journeys.ThresholdMS != 8000 {
+					t.Fatal("schema-v41 threshold-specific window evidence was not preserved")
+				}
 			}
 		})
 	}
