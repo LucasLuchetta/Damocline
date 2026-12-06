@@ -89,7 +89,7 @@ func assessRepetitionTails(runs []Result, expected int, assess func(Result) *Qua
 	out.Requests, out.Journeys = &req, &journey
 	if req.Upper95 < 0.05 && journey.Upper95 < 0.05 {
 		out.State = "CONDITIONAL_BELOW_TAIL_BUDGET"
-		out.Reason = "Both upper bounds are below 5%; independence, representativeness and all other capacity gates still require separate evidence."
+		out.Reason = "Both marginal upper bounds are below 5%; no joint confidence claim is made. Independence, representativeness and all other capacity gates still require separate evidence."
 	} else if req.Lower95 > 0.05 || journey.Lower95 > 0.05 {
 		out.State = "CONDITIONAL_ABOVE_TAIL_BUDGET"
 		out.Reason = "At least one lower bound exceeds 5% under the declared assumptions."
