@@ -34,7 +34,7 @@ func AssessRepetitionTails(runs []Result, expected int) RepetitionTailAssessment
 func assessRepetitionTails(runs []Result, expected int, assess func(Result) *Quality) RepetitionTailAssessment {
 	out := RepetitionTailAssessment{
 		State: "INCONCLUSIVE", Method: "EQUAL_WEIGHT_REPETITION_FRACTION_CHERNOFF_KL_95",
-		Assumption: "Independent repetitions; arbitrary within-repetition dependence. Conditional on the observation-window completion population; stationarity and representativeness not established.",
+		Assumption:  "Independent repetitions; arbitrary within-repetition dependence. Conditional on the observation-window completion population; stationarity and representativeness not established.",
 		Repetitions: len(runs),
 	}
 	if len(runs) != expected || expected < MinimumTailRepetitions || expected > 100000 {
