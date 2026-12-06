@@ -158,3 +158,53 @@ client-completed events; do not subtract timeouts from aggregate counts
 to force agreement. No rerun of the entire matrix is required merely
 to verify the partial-header trace fix; use deterministic unit/integration
 controls first.
+
+
+## Lab 08: independent per-request transport fault reconciliation
+
+Private evidence ZIP SHA-256: ce900d06b448810f04fedfd2f4d6ec8089d14b299c0b843ffea6c479d2e0b033.
+Executed revision: 223312518e65d8876fc61cdb1c1e2149759126ad (both #255
+and #256 integrated). Windows/amd64 Go 1.26.3, separate LAN reference
+server (Python 3.12.3). The tracked-diff log was empty; the recorded
+test-only probe SHA-256 is
+33bd131fe27fc3e8269485a8674afd3088aa2bd31973fd1ec15c94ba6bdd206a.
+Recorded engine source SHA-256:
+06bc777de10ada33a41dda5f16e8660e71b8a49105519c3e71ba49360a9c72f6.
+Recorded crosscheck source SHA-256:
+61b886417a6b33ecf7ef7d756b63c81d06ebf64b51283c3347becfbf38bd86a8.
+
+The ZIP was reopened and its raw client NDJSON and server JSON were
+independently checked against the predeclared identity plan. All 35
+unique client IDs were present exactly once; all 30 expected server
+IDs were present exactly once; the five injected no-send IDs were
+absent from the server. All seven controls reconciled in five
+repetitions each.
+
+| Control | Client status | Client outcome/reason | Server receipts | Reconciled |
+| --- | --- | --- | --- | --- |
+| HTTP 200 | 200 | success | 5 | 5/5 |
+| HTTP 503 | 503 | http_503 | 5 | 5/5 |
+| Partial headers, connection closes | none | transport | 5 | 5/5 |
+| Truncated body | 200 | body_read | 5 | 5/5 |
+| Timeout before headers | none | timeout | 5 | 5/5 |
+| Timeout after first byte | none | timeout | 5 | 5/5 |
+| Injected timeout before transmission | none | timeout | 0 | 5/5 |
+
+Aggregate trace counts: 35 attempts, 35 completed attempt observations,
+30 writes, 25 first-byte observations, 10 complete response phases,
+15 incomplete phases, zero transparent retries. All five expected
+successes and all 30 expected failures retained their classification.
+No client cancellations, remaining in-flight work, server overflow or
+active server work were recorded. Focused engine and crosscheck
+regression logs both reported success.
+
+**Interpretation:** the partial-header defect from Lab 07.1 did not
+recur in this controlled per-request test. This supports the HTTP
+transport portion of RQ-2 on this exact revision. It does not
+retroactively reconcile the uncorrelated Lab 07.1 requests, test
+concurrent scheduling or transparent retries under load, establish
+representative capacity, or certify RQ-2 in its entirety. The probe
+used sequential test-only calls to execute; it did not run a native
+capacity campaign. The no-send fault was injected, not observed on
+the LAN. The master CI for this revision was still in progress at
+evidence review. The lab's qualification field was NOT_CERTIFIED.
