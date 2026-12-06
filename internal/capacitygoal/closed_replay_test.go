@@ -23,7 +23,7 @@ func closedReplayFixture() explorer.Result {
 		Config: report.RunConfig{Mode: "closed", Users: 20, Duration: "30s", WorkloadFingerprint: "fixture",
 			MaxRPS: 100, P95LimitMS: 100, MaxErrorRate: 0.01, MinSamplesPerStep: 1},
 		Metrics: metrics, Journeys: metrics, Steps: []report.StepResult{{Name: "read", Metrics: metrics}},
-		Quality: &report.Quality{State: report.QualityValid},
+		Quality:           &report.Quality{State: report.QualityValid},
 		IterationsStarted: 25, IterationsCompleted: 25,
 		Generator: &generatorhealth.Summary{Samples: 4, GoCPUValid: true, GoCPUUtilizationRatio: 0.17,
 			ProcessSamples: 4, ProcessCPUSamples: 3, ProcessCPUValid: true, PeakProcessRSSBytes: 1024},
