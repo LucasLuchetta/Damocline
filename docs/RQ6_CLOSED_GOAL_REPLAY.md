@@ -38,3 +38,19 @@ cancellations, and mismatched outcomes. Isolated gate tests inject only
 the quality assessor to exercise decision paths; production always
 uses report.AssessQuality. Integrated CI and independent qualification
 are required. This fixes one RQ-6 path, not all capacity approval paths.
+
+
+## Related live exploration and confirmation paths
+
+The live closed-loop explorer now applies its existing generator headroom
+and network-path checks to PASS as well as FAIL stages. The underlying
+native observations are retained; the stage is inconclusive if the
+generator or path limits delivery. The open-arrival explorer already
+screens both outcomes.
+
+The sealed capacity confirmation assessment also suppresses conditional
+planning levels and margins when measurement quality is unqualified or
+a required failing-level confirmation is missing. A candidate SLO pass
+count remains descriptive; it cannot by itself set the positive
+confirmation state. This does not issue any operational recommendation
+or relax the existing safety thresholds.
