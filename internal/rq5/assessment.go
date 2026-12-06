@@ -133,12 +133,17 @@ func assess(p Protocol, artifacts [][]byte, decode func(Protocol, []byte) (campa
 	// Each upper bound uses a 2.5% one-sided error budget. Bonferroni
 	// gives at least 95% joint one-sided coverage of the two means,
 	// conditional on independence between repetitions, not within them.
-	if tails.State == "CONDITIONAL_BELOW_TAIL_BUDGET" && tails.Requests != nil && tails.Journeys != nil &&
-		tails.Requests.Upper95 < 0.05 && tails.Journeys.Upper95 < 0.05 {
+	if supportsTailBudget(tails) {
 		out.State = "CONDITIONAL_STATISTICAL_SUPPORT"
 		out.Reason = "Both upper bounds are strictly below 5%; joint one-sided coverage is at least 95% under the declared independence assumption. Native capacity gates also passed; this is not certification."
 	}
 	return out, nil
+}
+
+func supportsTailBudget(tails report.RepetitionTailAssessment) bool {
+	return tails.State == "CONDITIONAL_BELOW_TAIL_BUDGET" && tails.Requests != nil && tails.Journeys != nil &&
+		tails.Requests.Upper95 >= 0 && tails.Requests.Upper95 < 0.05 &&
+		tails.Journeys.Upper95 >= 0 && tails.Journeys.Upper95 < 0.05
 }
 
 func phaseTimes(run report.Result) (time.Time, time.Time, bool) {
@@ -153,7 +158,10 @@ func phaseTimes(run report.Result) (time.Time, time.Time, bool) {
 func matchesObservation(p Protocol, run report.Result) bool {
 	c := run.Config
 	duration, err := time.ParseDuration(p.Observation)
-	if err != nil {
+	runDuration, runErr := time.ParseDuration(c.Duration)
+	window, winErr := time.ParseDuration(p.WindowDuration)
+	runWindow, runWinErr := time.ParseDuration(c.WindowDuration)
+	if err != nil || runErr != nil || winErr != nil || runWinErr != nil {
 		return false
 	}
 	return run.SchemaVersion >= report.WindowLatencyTailSchemaVersion &&
@@ -161,7 +169,7 @@ func matchesObservation(p Protocol, run report.Result) bool {
 		c.Mode == p.Mode && c.Users == p.WorkerLimit && c.WorkloadFingerprint == p.WorkloadFingerprint &&
 		c.WorkloadRevision == p.WorkloadRevision && c.ApplicationRevision == p.ApplicationRevision &&
 		c.Environment == p.Environment && c.MaxRPS == p.MaxRPS &&
-		c.Duration == p.Observation && c.WindowDuration == p.WindowDuration &&
+		runDuration == duration && runWindow == window &&
 		run.ObservationSeconds == duration.Seconds() &&
 		c.P95LimitMS == p.RequestP95MS && c.JourneyLatencyLimitMS() == p.JourneyP95MS &&
 		c.MaxErrorRate == p.MaxErrorRate && (p.Mode != "arrival" || c.ArrivalRate == p.Level)
