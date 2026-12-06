@@ -131,3 +131,5 @@ native campaign replay and CLI require hosted CI and independent field
 validation. No RQ-5 MET claim is made.
 
 Every required phase must have valid recorded and recomputed measurement quality, no unresolved transport events, and the same generator identity and effective CPU entitlement as its observation. Observation repetitions must retain that envelope across campaigns. A closed-loop campaign also passes the native offline audit with consistent workload and generator identity before entering the statistical gate.
+
+The non-short CLI integration test `TestRQ5NativeClosedReplay` generates a self-calibrated loopback campaign, replays 43 synthetic copies with distinct trial identities and timing, and exercises the native decoder and all four bounds for a 5% budget. It also checks the total artifact size and duplicate rejection. This is a software-path regression, not independent field evidence or a 1% qualification experiment.
