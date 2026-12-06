@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"sync"
@@ -2315,5 +2316,37 @@ func TestHTTPDiagnosticsClassifyPlaintextResponseToTLSClientAsTLSSubtype(t *test
 	}
 	if r.Quality == nil || r.Quality.State == report.QualityInvalid {
 		t.Fatalf("classified TLS subtype must remain arithmetically valid: %+v", r.Quality)
+	}
+}
+
+type partialHeaderTransport struct {
+	firstByte bool
+}
+
+func (p partialHeaderTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if p.firstByte {
+		httptrace.ContextClientTrace(r.Context()).GotFirstResponseByte()
+	}
+	return nil, context.DeadlineExceeded
+}
+
+func TestHTTPTraceTimeoutBeforeCompleteHeaders(t *testing.T) {
+	for _, firstByte := range []bool{false, true} {
+		t.Run(fmt.Sprintf("first_byte_%t", firstByte), func(t *testing.T) {
+			v := scenario(t, "http://127.0.0.1:18080", []config.Step{{Name: "headers", Path: "/"}})
+			client := &http.Client{Transport: partialHeaderTransport{firstByte: firstByte}}
+			var inFlight atomic.Int64
+			got, _ := execute(context.Background(), client, v.Base, time.Second, v.Profiles[0].Steps[0], nil, &inFlight)
+			want := 0
+			if firstByte {
+				want = 1
+			}
+			tr := got.trace
+			if got.reason != "timeout" || got.statusCode != 0 || got.responseBodyState != "" ||
+				tr.RequestAttemptCount != 1 || tr.CompleteCount != 1 || tr.FirstByteCount != want ||
+				tr.BodyCount != 0 || tr.BodyIncompleteCount != want || tr.BodyMS < 0 || inFlight.Load() != 0 {
+				t.Fatalf("timeout before parsed response must preserve trace and failure semantics: %+v trace=%+v", got, tr)
+			}
+		})
 	}
 }
