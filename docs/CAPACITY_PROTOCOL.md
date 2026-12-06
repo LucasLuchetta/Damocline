@@ -44,8 +44,10 @@ go run ./cmd/damocline protocol assess --file reports/protocol.json `
 The assessor checks that the protocol predates every campaign, campaign
 evidence is distinct, and declared identity, fingerprint, SLO, phase schedule,
 duration, telemetry, and exact levels match. It reports the observed spread
-between complete journey p95/error rates and computes a conditional planning level by
-applying the declared reserve to the confirmed passing candidate. It never
+between complete journey p95/error rates. Only when all required confirmations
+and measurement quality are established does it compute a conditional planning
+level by applying the declared reserve to the confirmed passing candidate.
+Otherwise the planning level and margin are absent. It never
 interpolates levels. If a predeclared failure level was declared, separate failure
 observations are mandatory. A safe early stop after the first valid breach is
 retained as an observed failure replication and audited; the failure level is
