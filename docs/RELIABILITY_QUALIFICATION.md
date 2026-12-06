@@ -68,6 +68,10 @@ checks whether underdelivery can earn a passing open-arrival phase verdict.
 
 **Status:** `IN_PROGRESS` — the [WordPress published-post baseline](../lab/k6-compare/README.md#wordpress-published-post-baseline)
 reconciles two clients with independent server logs on one Docker host.
+[Local lab evidence](RQ_LOCAL_LAB_EVIDENCE_2026_12_06.md) records the
+subsequent LAN comparison of three synthetic journeys, unresolved timing
+comparability, and the scheduler defect fixed by #249. Those historical
+runs do not establish representative qualification of the corrected engine.
 
 - [ ] At least three representative journeys (see protocol) are tested
       across at least two servers/networks and all four load levels.
@@ -108,8 +112,7 @@ independence of real campaign blocks, and it is not wired into capacity verdicts
 The [repetition-tail diagnostic](RQ5_REPETITION_TAIL.md) adds conditional
 bounds over complete observation repetitions to offline goal assessment;
 it does not yet govern capacity verdicts. An explicit offline
-[sealed multi-campaign statistical gate](RQ5_SEALED_PROTOCOL.md) is under
-review; its conditional decision requires all planned native evidence and
+[sealed multi-campaign statistical gate](RQ5_SEALED_PROTOCOL.md) was integrated in #251; its conditional decision requires all planned native evidence and
 both joint one-sided upper bounds below the latency-tail budget. It is not
 proof of independence or representative qualification.
 
@@ -122,7 +125,7 @@ proof of independence or representative qualification.
 
 ### RQ-6 (P1) — Conservative conclusions
 
-**Status:** `IN_PROGRESS`
+**Status:** `IN_PROGRESS` — [closed-loop exact-target replay](RQ6_CLOSED_GOAL_REPLAY.md) hardening is under review; it does not complete the full RQ-6 audit.
 
 - [ ] Insufficient, degraded or missing evidence (generator health, network
       path, sample size, telemetry) can never produce an approval, a

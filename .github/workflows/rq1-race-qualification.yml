@@ -1,9 +1,15 @@
 name: rq1-race-qualification
 
-# Explicit on-demand qualification; not a replacement for the regular CI.
+# Explicit on-demand qualification; also run once when this workflow changes
+# on master so the merged qualification candidate has native OS evidence.
+# Not a replacement for the regular CI.
 # Use the exact RQ-1 command so repeated tests also exercise in-process state.
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/rq1-race-qualification.yml
 
 permissions:
   contents: read

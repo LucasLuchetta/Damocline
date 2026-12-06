@@ -337,10 +337,10 @@ func exploration(user int) explorer.Result {
 }
 func TestTargetMathAccountsForGrowthAndReserve(t *testing.T) {
 	a, err := Evaluate(exploration(30), Goal{PeakUsers: 20, GrowthPercent: 25, ReservePercent: 20})
-	if err != nil || a.TargetUsers != 30 || a.State != "SHORT_TRIAL_TARGET_PASSED" || a.MatchedTrials != 2 {
+	if err != nil || a.TargetUsers != 30 || a.State != "INSUFFICIENT_EVIDENCE" || a.MatchedTrials != 2 {
 		t.Fatalf("unexpected short trial interpretation: %+v err=%v", a, err)
 	}
-	if !strings.Contains(strings.Join(a.Findings, " "), "Sustained capacity") {
+	if !strings.Contains(strings.ToLower(strings.Join(a.Findings, " ")), "sustained capacity") {
 		t.Fatal("must not claim sustained capacity from two short trials")
 	}
 }
@@ -408,10 +408,10 @@ func TestFailedStageDoesNotAutomaticallyJustifyBiggerServer(t *testing.T) {
 	ex.Probes[0].Runs = []report.Result{passed(20)}
 	ex.Probes[0].Runs[0].Outcome = "FAIL"
 	a, err := Evaluate(ex, Goal{PeakUsers: 20})
-	if err != nil || a.State != "SLO_MISSED_AT_TESTED_TARGET" {
-		t.Fatalf("failure interpretation invalid: %+v %v", a, err)
+	if err != nil || a.State != "INSUFFICIENT_EVIDENCE" {
+		t.Fatalf("unverified failure must not establish an SLO miss: %+v %v", a, err)
 	}
-	if !strings.Contains(strings.Join(a.Findings, " "), "does not identify a hardware bottleneck") {
+	if !strings.Contains(strings.Join(a.Findings, " "), "No infrastructure upgrade is justified") {
 		t.Fatal("must not recommend a bigger server from response failure")
 	}
 }

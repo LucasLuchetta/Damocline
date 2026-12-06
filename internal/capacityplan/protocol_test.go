@@ -52,3 +52,18 @@ func TestVerifyHistoricalV1ProtocolDigest(t *testing.T) {
 		t.Fatalf("historical v1 protocol digest failed verification: %v", err)
 	}
 }
+
+func TestConfirmationDecisionRequiresAllEvidence(t *testing.T) {
+	for _, allPass := range []bool{false, true} {
+		for _, quality := range []bool{false, true} {
+			for _, failureRequired := range []bool{false, true} {
+				for _, allFail := range []bool{false, true} {
+					want := allPass && quality && (!failureRequired || allFail)
+					if got := confirmationDecisionSupported(allPass, quality, failureRequired, allFail); got != want {
+						t.Fatalf("pass=%t quality=%t failureRequired=%t fail=%t: got %t want %t", allPass, quality, failureRequired, allFail, got, want)
+					}
+				}
+			}
+		}
+	}
+}
