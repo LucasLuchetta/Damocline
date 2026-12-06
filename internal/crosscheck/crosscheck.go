@@ -238,8 +238,8 @@ func Compare(run report.Result, log ParseResult, format string, o Options) (Resu
 	}
 	res.Overall = overall
 	res.Limitations = []string{
-		"Damocline requests that failed before a response (timeouts, connection or transport failures, cancellations) may or may not reach the server log; they widen the upper count bound only.",
-		"Server duration is the time the logging server measured (for example nginx $request_time); it excludes client-side network and queueing time, so it is expected to be at most the client latency.",
+		"Transport attempts without a response and transparent retries may or may not reach the server log; they widen the upper count bound but cannot establish an aggregate match. Local failures before transport are not evidence of server receipt.",
+		"Server duration is measured by the logging server (for example nginx $request_time); compare percentiles only for reconciled populations. A client timeout can end before server completion.",
 		"Requests logged by other clients in the same window are reported as unattributed and are not subtracted from Damocline's counters.",
 	}
 	if ambiguous > 0 {
@@ -280,6 +280,7 @@ func checkStep(m *matcher, o Options) StepCheck {
 	sc := StepCheck{Method: m.method, Path: m.path, Entries: len(m.hits)}
 	var h report.HTTPDiagnostics
 	unresolved := 0
+	transportRetries := 0
 	for _, s := range m.steps {
 		sc.Steps = append(sc.Steps, s.Name)
 		d := s.Metrics.HTTP
@@ -288,9 +289,19 @@ func checkStep(m *matcher, o Options) StepCheck {
 		h.Status3xx += d.Status3xx
 		h.Status4xx += d.Status4xx
 		h.Status5xx += d.Status5xx
-		if u := s.Metrics.Total - responses(d); u > 0 {
+		// Completed attempts without status and cancelled attempts with
+		// no known status may or may not have reached the logging server.
+		// For current trace schemas, local request construction and rate
+		// waiting are excluded from the transport-attempt population.
+		attempts := s.Metrics.Total + s.Metrics.Cancelled
+		if s.HTTPTrace.RequestAttemptCount > 0 && s.HTTPTrace.RequestAttemptCount <= attempts &&
+			s.HTTPTrace.RequestAttemptCount >= responses(d) {
+			attempts = s.HTTPTrace.RequestAttemptCount
+		}
+		if u := attempts - responses(d); u > 0 {
 			unresolved += u
 		}
+		transportRetries += max(0, s.HTTPTrace.TransportRetryCount)
 	}
 	server := [6]int{}
 	var durations []float64
@@ -305,7 +316,7 @@ func checkStep(m *matcher, o Options) StepCheck {
 	total := h.Status1xx + h.Status2xx + h.Status3xx + h.Status4xx + h.Status5xx
 	count := func(metric string, dam, srv int) MetricCheck {
 		tol := o.allowed(dam)
-		c := MetricCheck{Metric: metric, Damocline: float64(dam), Server: float64(srv), AllowedLow: math.Max(0, float64(dam)-tol), AllowedHigh: float64(dam+unresolved) + tol}
+		c := MetricCheck{Metric: metric, Damocline: float64(dam), Server: float64(srv), AllowedLow: math.Max(0, float64(dam)-tol), AllowedHigh: float64(dam+unresolved+transportRetries) + tol}
 		switch {
 		case float64(srv) < c.AllowedLow:
 			c.Verdict = Mismatch
@@ -321,16 +332,19 @@ func checkStep(m *matcher, o Options) StepCheck {
 			// of logged requests, not a contradictory HTTP status class.
 			// Exact, fully observed totals make a class difference a mismatch;
 			// otherwise the missing/unresolved work prevents verification.
-			if unresolved == 0 && len(m.hits) == total {
+			if unresolved == 0 && transportRetries == 0 && len(m.hits) == total {
 				c.Verdict = Mismatch
 				c.Explanation = fmt.Sprintf("Client and server both accounted for %d requests, but the HTTP status class differs (%d vs %d); count tolerance does not apply.", total, dam, srv)
 			} else {
 				c.Verdict = NotAssessable
 				c.Explanation = fmt.Sprintf("HTTP status class differs (%d vs %d) within count tolerance, with incomplete request reconciliation; status evidence is not verified.", dam, srv)
 			}
+		case unresolved > 0 || transportRetries > 0:
+			c.Verdict = NotAssessable
+			c.Explanation = fmt.Sprintf("Counts fall within the possible bounds, but %d transport attempts lack a response and %d retries may add server requests. Aggregate counts cannot establish request-level correspondence.", unresolved, transportRetries)
 		default:
 			c.Verdict = Match
-			c.Explanation = fmt.Sprintf("Within declared tolerance (%.0f, plus %d Damocline requests without a response).", tol, unresolved)
+			c.Explanation = fmt.Sprintf("Within declared count tolerance (%.0f); aggregate agreement is not request-level correspondence.", tol)
 		}
 		return c
 	}
@@ -340,7 +354,12 @@ func checkStep(m *matcher, o Options) StepCheck {
 	sc.Checks = append(sc.Checks, count("status_3xx", h.Status3xx, server[3]))
 	sc.Checks = append(sc.Checks, count("status_4xx", h.Status4xx, server[4]))
 	sc.Checks = append(sc.Checks, count("status_5xx", h.Status5xx, server[5]))
-	sc.Checks = append(sc.Checks, durationCheck(m, durations, o))
+	if unresolved > 0 || transportRetries > 0 || len(m.hits) != total {
+		sc.Checks = append(sc.Checks, MetricCheck{Metric: "p95_ms", Verdict: NotAssessable,
+			Explanation: "Client and server latency populations are not reconciled; a percentile comparison could falsely attribute timeouts or retries."})
+	} else {
+		sc.Checks = append(sc.Checks, durationCheck(m, durations, o))
+	}
 	return sc
 }
 
