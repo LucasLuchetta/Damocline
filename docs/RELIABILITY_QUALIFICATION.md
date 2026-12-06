@@ -122,7 +122,7 @@ proof of independence or representative qualification.
 
 ### RQ-6 (P1) — Conservative conclusions
 
-**Status:** `IN_PROGRESS`
+**Status:** `IN_PROGRESS` — [closed-loop exact-target replay](RQ6_CLOSED_GOAL_REPLAY.md) hardening is under review; it does not complete the full RQ-6 audit.
 
 - [ ] Insufficient, degraded or missing evidence (generator health, network
       path, sample size, telemetry) can never produce an approval, a
