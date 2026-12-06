@@ -166,6 +166,9 @@ func Evaluate(ex explorer.Result, g Goal) (Assessment, error) {
 // explorer summary. Historical artifacts remain readable, but absent native
 // evidence cannot support a positive or application-failure conclusion.
 func closedProbeDesignIssue(ex explorer.Result, probe explorer.Probe, stage time.Duration) string {
+	if len(probe.Runs) == 0 {
+		return "The exact target has no native trial evidence."
+	}
 	if ex.Target == "" {
 		return "The exploration lacks a declared target identity; sustained capacity and even the short-trial claim remain unverified."
 	}
@@ -176,7 +179,7 @@ func closedProbeDesignIssue(ex explorer.Result, probe explorer.Probe, stage time
 			return "The exact target lacks a supported native report schema; historical labels are descriptive only."
 		}
 		duration, err := time.ParseDuration(run.Config.Duration)
-		if err != nil || duration != stage || run.ObservationSeconds != stage.Seconds() ||
+		if err != nil || duration != stage || math.IsNaN(run.ObservationSeconds) || math.Abs(run.ObservationSeconds-stage.Seconds()) > 0.001 ||
 			run.Config.Mode != "closed" || run.Config.Users != probe.Users ||
 			run.Name != ex.Scenario || run.Target != ex.Target || run.Config.WorkloadFingerprint == "" ||
 			!reflect.DeepEqual(run.Config, first.Config) || run.GeneratorIdentity != first.GeneratorIdentity {
