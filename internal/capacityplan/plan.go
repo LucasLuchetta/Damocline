@@ -31,11 +31,12 @@ const maxCampaignReportBytes = 16 << 20
 const maxCampaignCollectionBytes = 64 << 20
 
 type Result struct {
-	State       string            `json:"state"`
-	TargetUsers int               `json:"target_users"`
-	TestedUsers int               `json:"tested_users"`
-	Findings    []string          `json:"findings"`
-	Blockers    []DecisionBlocker `json:"decision_blockers,omitempty"`
+	State         string            `json:"state"`
+	ObservedState string            `json:"observed_state,omitempty"`
+	TargetUsers   int               `json:"target_users"`
+	TestedUsers   int               `json:"tested_users"`
+	Findings      []string          `json:"findings"`
+	Blockers      []DecisionBlocker `json:"decision_blockers,omitempty"`
 
 	RepetitionTails *report.RepetitionTailAssessment `json:"repetition_tails,omitempty"`
 }
@@ -120,9 +121,10 @@ func evaluateWithQuality(evidence campaign.Result, goal capacitygoal.Goal, asses
 	if len(result.Blockers) != 0 {
 		return result, nil
 	}
-	result.State = "GOAL_MET_UNDER_TESTED_CONDITIONS"
-	result.Findings = append(result.Findings, fmt.Sprintf("The repeated campaign passed at %d base VUs, meeting the calculated target of %d VUs under the recorded conditions.", evidence.BaseUsers, target))
+	result.ObservedState = "OBSERVED_EXACT_TARGET_PASS"
+	result.Findings = append(result.Findings, fmt.Sprintf("The repeated campaign observed passing objectives at %d base VUs, the calculated target of %d VUs. This is an observation, not an approved capacity.", evidence.BaseUsers, target))
 	result.Findings = append(result.Findings, "Statistical bounds are conditional on independent, stationary requests and latencies; temporal dependence and stationarity are not established by this assessment.")
+	result.block("A single campaign cannot establish joint repetition-level objective confidence; assess a predeclared multi-campaign RQ-5 protocol before claiming statistical support.")
 	if evidence.ObservationVariability != nil {
 		result.Findings = append(result.Findings, fmt.Sprintf("Observed observation p95 ranged from %.0f to %.0f ms across %d trials; review the full report before changing infrastructure.", evidence.ObservationVariability.P95MinMS, evidence.ObservationVariability.P95MaxMS, evidence.ObservationVariability.Runs))
 	}

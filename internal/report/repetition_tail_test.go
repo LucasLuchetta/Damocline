@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/LucasLuchetta/Damocline/internal/generatorhealth"
 )
 
 func repetitionTailFixture() []Result {
@@ -19,6 +21,7 @@ func repetitionTailFixture() []Result {
 			ElapsedSeconds: 1, ObservationSeconds: 1,
 			Config:  RunConfig{WorkloadFingerprint: "fixture", Duration: "1s", WindowDuration: "1s", P95LimitMS: 100},
 			Metrics: metrics, Journeys: metrics, Quality: &Quality{State: QualityValid},
+			Generator:         &generatorhealth.Summary{CPUCapacityKnown: true, CPUCapacityCores: 2, CPUCapacitySource: "fixture", GOMAXPROCS: 2, LogicalCPUs: 2},
 			IterationsStarted: int64(count), IterationsCompleted: int64(count),
 			Windows: []WindowResult{{StartSeconds: 0, EndSeconds: 1, Metrics: metrics, Journeys: metrics,
 				LatencyTail: &WindowLatencyTail{Requests: tail, Journeys: tail}}},
@@ -42,6 +45,9 @@ func TestRepetitionTailsUseWholeObservationPhases(t *testing.T) {
 		"limited evidence": func(r []Result) { r[2].Quality.State = QualityLimited },
 		"target mismatch":  func(r []Result) { r[2].Target = "http://127.0.0.1:18089" },
 		"overlap":          func(r []Result) { r[2].StartedAt = r[1].StartedAt },
+		"CPU entitlement":  func(r []Result) { r[2].Generator.CPUCapacityCores = 1 },
+		"missing CPU":      func(r []Result) { r[2].Generator = nil },
+		"CPU source":       func(r []Result) { r[2].Generator.CPUCapacitySource = "other" },
 		"tampered count":   func(r []Result) { r[2].Windows[0].LatencyTail.Journeys.Samples++ },
 	} {
 		t.Run(name, func(t *testing.T) {

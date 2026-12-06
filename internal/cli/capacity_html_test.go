@@ -29,7 +29,7 @@ func syntheticHTMLRun(users int, p95 float64, success, failures int, outcome str
 func syntheticHTMLInput(kind string) htmlReportInput {
 	users, target := 8, 8
 	observation := syntheticHTMLRun(8, 210, 800, 0, "PASS")
-	auditState, state, passing, failing := "OBSERVED_PASS_ONLY", "GOAL_MET_UNDER_TESTED_CONDITIONS", []int{8}, []int{}
+	auditState, state, passing, failing := "OBSERVED_PASS_ONLY", "INSUFFICIENT_EVIDENCE", []int{8}, []int{}
 	var blockers []capacityplan.DecisionBlocker
 	var breaches []capacityplan.WorkflowBreach
 	limiting := []string{}
@@ -90,7 +90,7 @@ func TestCapacityHTMLReportGoldens(t *testing.T) {
 		expected []string
 		absent   []string
 	}{
-		{"passing", []string{"DEMAND MET UNDER TESTED CONDITIONS", "The highest approved level is 8 modeled active users", ">8 modeled active users</span>", "assumption", "about 1200.0 people", "supports 8 concurrent active virtual users doing the &#34;synthetic &lt;local&gt; fixture&#34; journey with request p95 under 500 ms and request errors under 1.00%", "Estimate, not a measurement", "Observed limit (knee): every measurement passed at 8 virtual users, and objectives were breached at 16"}, []string{"none approved", "INSUFFICIENT EVIDENCE"}},
+		{"passing", []string{"INSUFFICIENT EVIDENCE: NO CAPACITY DECISION", "neither confirmed nor refuted", "none approved", ">8 modeled active users</span>", "assumption", "about 1200.0 people", "No sustainable level is approved yet", "Estimate, not a measurement", "Observed limit (knee): every measurement passed at 8 virtual users, and objectives were breached at 16"}, []string{"DEMAND MET UNDER TESTED CONDITIONS", "The highest approved level is 8 modeled active users"}},
 		{"failing", []string{"DEMAND NOT MET", "was not met", "none approved", "checkout", "A breach location is not a root cause", "No number in this report", "did not sustain 8 concurrent active virtual users", "No usage assumption", "every measurement passed at 4 virtual users, and objectives were breached at 8"}, []string{"DEMAND MET", "Declared usage assumption"}},
 		{"insufficient", []string{"INSUFFICIENT EVIDENCE: NO CAPACITY DECISION", "neither confirmed nor refuted", "none approved", "No number in this report is an approved capacity", "Run the campaign at exactly 12 VUs."}, []string{"DEMAND MET", "Declared usage assumption"}},
 	}
@@ -171,5 +171,22 @@ func TestAuditHTMLOutWritesPrivateReportWithoutOverwriting(t *testing.T) {
 		if code := Run(bad, &bytes.Buffer{}, &bytes.Buffer{}); code != 2 {
 			t.Fatalf("invalid HTML options accepted: %v", bad)
 		}
+	}
+}
+
+func TestLegacyPositiveStateDoesNotApproveCapacity(t *testing.T) {
+	in := syntheticHTMLInput("passing")
+	a := in.Assessment
+	a.State = "GOAL_MET_UNDER_TESTED_CONDITIONS"
+	if executiveOutcome(a) == outcomeMet {
+		t.Fatal("legacy positive state is not statistical qualification")
+	}
+}
+
+func TestExecutiveFailureCannotExtrapolateDemand(t *testing.T) {
+	in := syntheticHTMLInput("failing")
+	in.Assessment.Demand.TargetUsers = in.Assessment.Demand.TestedUsers + 1
+	if executiveOutcome(in.Assessment) != outcomeInsufficient {
+		t.Fatal("a breach at a different load cannot decide the exact demand")
 	}
 }

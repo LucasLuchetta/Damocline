@@ -143,6 +143,9 @@ func goalCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "DEMAND TO VALIDATE: %d scheduled journey starts/s\n", assessment.TargetStartsPerSecond)
 		fmt.Fprintln(stdout, "Units: scheduled journey starts/s; VUs, admitted journeys, completed journeys, and HTTP requests/s are separate.")
 		fmt.Fprintf(stdout, "EVIDENCE STATUS: %s\n", assessment.State)
+		if assessment.ObservedState != "" {
+			fmt.Fprintf(stdout, "OBSERVED STATUS: %s\n", assessment.ObservedState)
+		}
 		if *out != "" && saved.SchemaVersion >= 8 {
 			if err := writeArrivalCampaignAssessmentJSON(*out, assessment); err != nil {
 				fmt.Fprintf(stderr, "cannot write assessment: %v\n", err)

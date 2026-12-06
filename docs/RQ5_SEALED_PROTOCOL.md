@@ -1,6 +1,6 @@
 # RQ-5: Sealed multi-campaign qualification gate
 
-Status: joint-objective gate under review; integrated and representative validation pending.
+Status: joint-objective gate integrated through #259; exact-target decision integration is a release candidate change; representative validation pending.
 This is a separate offline qualification screen, not a release certificate.
 
 A native campaign accepts at most five repetitions. Five perfect
@@ -105,8 +105,20 @@ Exit codes: 0 conditional statistical support (or successful seal),
 The assessment is saved for both positive and inconclusive decisions.
 Output files are created exclusively, never overwritten. The command
 is offline and generates no traffic. Inputs are bounded to 100 files,
-16 MiB each and 64 MiB total. Existing campaign and goal verdicts remain
-unchanged; the explicit RQ-5 gate is an additional qualification step.
+16 MiB each and 64 MiB total. Single-campaign plan and sustained-arrival goal assessments preserve an
+`OBSERVED_EXACT_TARGET_PASS` separately from the decision
+`INSUFFICIENT_EVIDENCE`. The confirmation protocol likewise reports observed
+confirmation passes without a planning number. The offline RQ-5 command is
+the separate positive exact-target decision path. The assessment JSON embeds
+the sealed protocol, exact demand, observed state and capacity state; no
+previously asserted assessment JSON is accepted as evidence. Optional
+`--peak-users` (closed) or `--peak-journeys-per-second` (arrival), with
+`--growth-percent` and `--reserve-percent`, must calculate exactly the
+sealed level; no extrapolation or unit conversion is allowed. Without these
+flags the demand is the sealed level itself. A conditional result is not an
+operational recommendation. The byte limits remain deliberately bounded;
+measure native artifact sizes before sealing a large design, never omit
+files, and report an infeasible design as insufficient evidence.
 
 ## Validation
 
@@ -117,3 +129,7 @@ boundary for the original diagnostic, and the 85/86 and 436/437 joint
 objective boundaries using the actual interval implementation. The complete
 native campaign replay and CLI require hosted CI and independent field
 validation. No RQ-5 MET claim is made.
+
+Every required phase must have valid recorded and recomputed measurement quality, no unresolved transport events, and the same generator identity and effective CPU entitlement as its observation. Observation repetitions must retain that envelope across campaigns. A closed-loop campaign also passes the native offline audit with consistent workload and generator identity before entering the statistical gate.
+
+The non-short CLI integration test `TestRQ5NativeClosedReplay` generates a self-calibrated loopback campaign, replays 43 synthetic copies with distinct trial identities and timing, and exercises the native decoder and all four bounds for a 5% budget. It also checks the total artifact size and duplicate rejection. This is a software-path regression, not independent field evidence or a 1% qualification experiment.

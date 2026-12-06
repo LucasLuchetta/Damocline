@@ -166,3 +166,63 @@ func TestJointTailGateNeedsBothUpperBoundsBelowBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestExactDemandCannotChangeSealedLoadOrUnits(t *testing.T) {
+	p := sealedFixture(t)
+	if d, err := ResolveDemand(p, 0, 2, 50, 20); err != nil || d.Target != 4 || d.Mode != "arrival" {
+		t.Fatalf("exact calculated demand rejected: %+v %v", d, err)
+	}
+	for _, args := range [][4]float64{{4, 0, 0, 0}, {0, 5, 0, 0}, {0, 0, 10, 0}, {4, 4, 0, 0}} {
+		if _, err := ResolveDemand(p, int(args[0]), int(args[1]), args[2], args[3]); err == nil {
+			t.Fatalf("incompatible demand accepted: %v", args)
+		}
+	}
+	out, err := AssessForDemand(p, nil, 0, 4, 0, 0)
+	if err != nil || out.CapacityState != "INSUFFICIENT_EVIDENCE" || out.Demand.Target != 4 || out.Scope.ID != p.ID {
+		t.Fatalf("missing evidence must retain the exact scope without support: %+v %v", out, err)
+	}
+}
+
+func TestJointCapacityDecisionRequiresObservedAndAllFourBounds(t *testing.T) {
+	for _, n := range []int{436, 437} {
+		blocks := make([]statistics.TailBlock, n)
+		for i := range blocks {
+			blocks[i].Samples = 100
+		}
+		interval, err := statistics.IndependentRepetitionTailInterval95(blocks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tails := report.RepetitionTailAssessment{State: "CONDITIONAL_BELOW_TAIL_BUDGET", Requests: &interval, Journeys: &interval}
+		bounds, err := objectiveBounds(objectiveFixture(n, 0), 0.01)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, observed := range []string{"", "OBSERVED_EXACT_TARGET_PASS"} {
+			out := Assessment{State: "INCONCLUSIVE", CapacityState: "INSUFFICIENT_EVIDENCE", ObservedState: observed}
+			applyJointDecision(&out, tails, bounds)
+			want := n == 437 && observed != ""
+			if (out.CapacityState == "CONDITIONAL_STATISTICAL_SUPPORT") != want || (out.State == "CONDITIONAL_STATISTICAL_SUPPORT") != want {
+				t.Fatalf("n=%d observed=%q: %+v", n, observed, out)
+			}
+		}
+	}
+}
+
+func TestUnresolvedTransportBlocksQualification(t *testing.T) {
+	for _, d := range []report.HTTPDiagnostics{
+		{NetworkTimeouts: 1},
+		{DNSFailures: 1},
+		{ConnectionFailures: 1},
+		{TLSFailures: 1},
+		{TransportFailures: 1},
+	} {
+		if !hasUnresolvedTransport(report.Result{Metrics: report.MetricSet{HTTP: d}}) {
+			t.Fatalf("ambiguous transport accepted: %+v", d)
+		}
+	}
+	run := report.Result{Steps: []report.StepResult{{HTTPTrace: report.HTTPTrace{TransportRetryCount: 1}}}}
+	if !hasUnresolvedTransport(run) || hasUnresolvedTransport(report.Result{}) {
+		t.Fatal("transparent retry must block; absence of transport events must not")
+	}
+}

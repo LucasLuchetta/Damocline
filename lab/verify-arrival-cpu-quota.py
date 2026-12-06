@@ -136,7 +136,8 @@ def run_case(root, binaries, constrained):
             require(any(p["evidence_state"] == "INVALID_DELIVERY" for p in phases), "delivery loss was hidden")
             require(report["outcome"] == "INCONCLUSIVE" and state == "INSUFFICIENT_EVIDENCE",
                     "underdelivery became a passing campaign or a decisive offline conclusion")
-            require(assessment["MatchedStartsPerSecond"] is None and assessment["MatchedTrials"] == 0,
+            require(assessment["MatchedStartsPerSecond"] is None and assessment["MatchedTrials"] == 0 and
+                    not assessment.get("observed_state"),
                     "offline goal credited sustained capacity despite underdelivery")
             require("BUSINESS GOAL: INSUFFICIENT_EVIDENCE" in result.stdout,
                     "embedded campaign assessment disagrees with offline goal")
@@ -144,7 +145,8 @@ def run_case(root, binaries, constrained):
             require(limit[0] == "max", f"control unexpectedly had a CPU quota: {limit}")
             require(throttled == 0 and received == scheduled == 3000 and dropped == 0 and report["outcome"] == "PASS",
                     "healthy control did not deliver and pass all six configured phases")
-            require(state == "SUSTAINED_TARGET_PASSED_UNDER_TESTED_CONDITIONS" and
+            require(state == "INSUFFICIENT_EVIDENCE" and
+                    assessment.get("observed_state") == "OBSERVED_EXACT_TARGET_PASS" and
                     assessment["MatchedStartsPerSecond"] == RATE and assessment["MatchedTrials"] == 3,
                     f"healthy control did not receive sustained credit: {assessment['Findings']}")
         print(f"{label}: scheduled={scheduled} completed={received} rejected={ledger['rejected']} "

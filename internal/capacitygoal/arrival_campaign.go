@@ -359,11 +359,12 @@ func EvaluateJourneyCampaign(saved arrivalcampaign.Result, goal JourneyStartGoal
 		}
 	}
 	if allPass && assessment.ScenarioIdentityStatus == "CONSISTENT" {
-		assessment.State = "SUSTAINED_TARGET_PASSED_UNDER_TESTED_CONDITIONS"
+		assessment.ObservedState = "OBSERVED_EXACT_TARGET_PASS"
 		matched := target
 		assessment.MatchedStartsPerSecond = &matched
 		assessment.MatchedTrials = len(saved.Trials)
-		assessment.Findings = append(assessment.Findings, fmt.Sprintf("All %d trials passed their required phases at exactly %d scheduled journey starts/s, under the saved workload, generator limits, SLOs, and observation schedule.", len(saved.Trials), target))
+		assessment.Findings = append(assessment.Findings, fmt.Sprintf("All %d trials observed passing required phases at exactly %d scheduled journey starts/s, under the saved workload, generator limits, SLOs, and observation schedule. This is not approved sustained capacity.", len(saved.Trials), target))
+		assessment.Findings = append(assessment.Findings, "A single campaign cannot establish joint repetition-level objective confidence; assess a predeclared multi-campaign RQ-5 protocol before claiming statistical support.")
 		return assessment, nil
 	}
 	if allPass && assessment.ScenarioIdentityStatus != "CONSISTENT" {
