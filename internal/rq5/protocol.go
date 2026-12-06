@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -46,7 +47,7 @@ type Protocol struct {
 }
 
 func Seal(p Protocol, at time.Time) (Protocol, error) {
-	if p.ID != "" || p.SealedAt != "" || at.IsZero() {
+	if p.ID != "" || p.SealedAt != "" || at.IsZero() || (p.SchemaVersion != 0 && p.SchemaVersion != 1) {
 		return Protocol{}, errors.New("seal requires an unsealed draft and a valid timestamp")
 	}
 	p.SchemaVersion = 1
@@ -84,6 +85,10 @@ func validate(p Protocol) error {
 		if strings.TrimSpace(value) == "" || len(value) > 2048 {
 			return errors.New("target, scenario, revisions, environment and reset protocol are required and bounded")
 		}
+	}
+	target, err := url.Parse(p.Target)
+	if err != nil || target == nil || (target.Scheme != "http" && target.Scheme != "https") || target.Hostname() == "" || target.User != nil || target.Path != "" || target.RawQuery != "" || target.ForceQuery || target.Fragment != "" || target.Opaque != "" {
+		return errors.New("target must be an HTTP(S) origin without credentials, path, query or fragment")
 	}
 	if !validDigest(p.WorkloadFingerprint) {
 		return errors.New("workload fingerprint must be sha256:<64 lowercase hexadecimal characters>")
