@@ -50,6 +50,8 @@ type JourneyStartAssessment struct {
 	Objectives                    *campaign.ObjectiveContract    `json:"predeclared_objectives,omitempty"`
 	StabilityPolicy               *campaign.StabilityPolicy      `json:"stability_policy,omitempty"`
 	P95Robustness                 *arrivalcampaign.P95Robustness `json:"p95_robustness,omitempty"`
+
+	RepetitionTails *report.RepetitionTailAssessment `json:"repetition_tails,omitempty"`
 }
 
 func (g JourneyStartGoal) required() (int, error) {
