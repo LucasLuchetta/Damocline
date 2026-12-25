@@ -169,10 +169,21 @@ func TestCapacityExtendedProtocolFindsKnownCapacityEndToEnd(t *testing.T) {
 
 	var assessment capacityplan.Assessment
 	readJSON(t, filepath.Join(out, "audit.json"), &assessment)
-	if assessment.State == "" || assessment.State == "INSUFFICIENT_EVIDENCE" {
-		t.Fatalf("audit state %q blockers %+v", assessment.State, assessment.DecisionBlockers)
+	// One campaign can observe a pass at the known capacity but never approve
+	// it. The missing joint repetition-level evidence must be the only blocker:
+	// any other one means the campaign itself lost evidence.
+	demand := assessment.Demand
+	if demand == nil {
+		t.Fatalf("audit state %q has no demand assessment", assessment.State)
 	}
-	t.Logf("known capacity %d VUs; explore %s; audit %s", known, exploration.Outcome, assessment.State)
+	if assessment.State != "INSUFFICIENT_EVIDENCE" || demand.State != "INSUFFICIENT_EVIDENCE" ||
+		demand.ObservedState != "OBSERVED_EXACT_TARGET_PASS" || demand.TestedUsers != known {
+		t.Fatalf("audit state %q demand %+v", assessment.State, *demand)
+	}
+	if len(demand.Blockers) != 1 || !strings.Contains(demand.Blockers[0].Finding, "joint repetition-level objective confidence") {
+		t.Fatalf("want only the single-campaign blocker, got %+v", demand.Blockers)
+	}
+	t.Logf("known capacity %d VUs; explore %s; audit %s; observed %s", known, exploration.Outcome, assessment.State, demand.ObservedState)
 	if report, err := os.ReadFile(filepath.Join(out, "capacity.md")); err != nil || len(report) == 0 {
 		t.Fatalf("executive report missing: %v", err)
 	}

@@ -1,4 +1,7 @@
-package cli
+// Package rq5e2e replays a real loopback campaign through the RQ-5 gate. It is
+// a separate package so its minute of traffic does not extend the internal/cli
+// test binary towards the default ten-minute package timeout.
+package rq5e2e
 
 import (
 	"bytes"
@@ -9,11 +12,28 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LucasLuchetta/Damocline/internal/calibration"
 	"github.com/LucasLuchetta/Damocline/internal/campaign"
 	"github.com/LucasLuchetta/Damocline/internal/capacitygoal"
 	"github.com/LucasLuchetta/Damocline/internal/capacityplan"
+	"github.com/LucasLuchetta/Damocline/internal/cli"
 	"github.com/LucasLuchetta/Damocline/internal/rq5"
+	"github.com/LucasLuchetta/Damocline/internal/selfcalibration"
 )
+
+// startLoopbackTarget serves one route with an 8 KiB body after 25ms.
+func startLoopbackTarget(t *testing.T) string {
+	t.Helper()
+	routes := []calibration.MirrorRoute{
+		{Method: "GET", PathPrefix: "/home", Status: 200, ResponseBytes: 8 << 10, DelayMS: 25},
+	}
+	target, err := selfcalibration.StartMirror(routes, []string{"ok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { target.Close() })
+	return target.BaseURL()
+}
 
 // TestRQ5NativeClosedReplay exercises the production artifact decoder and
 // decision gate with a real self-calibrated loopback campaign as a template.
@@ -24,35 +44,42 @@ func TestRQ5NativeClosedReplay(t *testing.T) {
 		t.Skip("runs a bounded loopback campaign before synthetic replay")
 	}
 	dir := t.TempDir()
-	scenario := writeSelfCalibrationScenario(t, dir, startLoopbackTarget(t), 2)
-	raw, err := os.ReadFile(scenario)
+	scenario := filepath.Join(dir, "scenario.json")
+	// The p95 rank interval needs 200 samples in every 5s window. Two VUs on a
+	// one-step 25ms journey offer up to 400 and stay below the 100 requests/s
+	// ceiling of the standard envelope.
+	raw, err := json.Marshal(map[string]any{
+		"name": "Synthetic loopback workload", "base_url": startLoopbackTarget(t),
+		"users": 2, "duration": "15s", "window_duration": "5s",
+		"request_timeout": "2s", "max_rps": 100, "p95_limit_ms": 500, "journey_p95_limit_ms": 500, "max_error_rate": 0.05,
+		"network_baseline_skip_reason": "loopback_test_fixture",
+		"workload_revision":            "w1", "application_revision": "a1", "environment": "loopback",
+		"steps": []map[string]any{
+			{"name": "home", "method": "GET", "path": "/home", "must_contain": "ok"},
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var definition map[string]any
-	if err := json.Unmarshal(raw, &definition); err != nil {
+	if err := os.WriteFile(scenario, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	steps := definition["steps"].([]any)
-	definition["steps"] = steps[:2]
-	definition["think_time"] = "60ms"
-	definition["window_duration"] = "5s"
-	definition["journey_p95_limit_ms"] = 500
-	raw, err = json.Marshal(definition)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(scenario, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	calibration := filepath.Join(dir, "selfcal.json")
-	calibrateForTest(t, scenario, calibration)
-	campaignPath := filepath.Join(dir, "campaign.json")
+	previous := selfcalibration.MinLevelDuration
+	selfcalibration.MinLevelDuration = time.Second
+	t.Cleanup(func() { selfcalibration.MinLevelDuration = previous })
+	calibrationPath := filepath.Join(dir, "selfcal.json")
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"campaign", "--config", scenario, "--warmup", "0s",
+	if code := cli.Run([]string{"calibrate", "--config", scenario, "--users", "2", "--level-duration", "1500ms",
+		"--response-bytes", "8192", "--server-delay", "25ms", "--out", calibrationPath}, &stdout, &stderr); code != 0 {
+		t.Fatalf("calibrate failed (%d): %s %s", code, stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	campaignPath := filepath.Join(dir, "campaign.json")
+	if code := cli.Run([]string{"campaign", "--config", scenario, "--warmup", "0s",
 		"--observation", "15s", "--recovery", "15s", "--repeats", "2",
 		"--stability-max-p95-increase-ms", "100", "--stability-max-throughput-drop-percent", "60",
-		"--calibration", calibration, "--require-calibration", "--authorized", "--out", campaignPath}, &stdout, &stderr); code != 0 {
+		"--calibration", calibrationPath, "--require-calibration", "--authorized", "--out", campaignPath}, &stdout, &stderr); code != 0 {
 		t.Fatalf("native fixture campaign failed (%d): %s %s", code, stdout.String(), stderr.String())
 	}
 	raw, err = os.ReadFile(campaignPath)
