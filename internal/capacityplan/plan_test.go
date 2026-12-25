@@ -674,13 +674,13 @@ func TestSchemaThreeRequiresExactStageSequenceAndClassification(t *testing.T) {
 		t.Fatalf("schema-v3 report did not round-trip: %v", err)
 	}
 	positive, err := evaluateWithDeclaredTestQuality(makeEvidence(), capacitygoal.Goal{PeakUsers: 10})
-	if err != nil || positive.State != "GOAL_MET_UNDER_TESTED_CONDITIONS" {
+	if err != nil || positive.State != "INSUFFICIENT_EVIDENCE" || positive.ObservedState != "OBSERVED_EXACT_TARGET_PASS" {
 		t.Fatalf("complete schema-v3 fixture was not usable: %+v %v", positive, err)
 	}
 	legacyV2 := makeEvidence()
 	legacyV2.SchemaVersion = 2
 	legacyPositive, err := evaluateWithDeclaredTestQuality(legacyV2, capacitygoal.Goal{PeakUsers: 10})
-	if err != nil || legacyPositive.State != "GOAL_MET_UNDER_TESTED_CONDITIONS" {
+	if err != nil || legacyPositive.State != "INSUFFICIENT_EVIDENCE" || legacyPositive.ObservedState != "OBSERVED_EXACT_TARGET_PASS" {
 		t.Fatalf("schema-v2 staged campaign compatibility failed: %+v %v", legacyPositive, err)
 	}
 	v3 := makeEvidence()
@@ -688,7 +688,7 @@ func TestSchemaThreeRequiresExactStageSequenceAndClassification(t *testing.T) {
 	v3.ObservationVariability.SuccessfulJourneysMinPerSec = 4
 	v3.ObservationVariability.SuccessfulJourneysMaxPerSec = 5
 	currentPositive, err := evaluateWithDeclaredTestQuality(v3, capacitygoal.Goal{PeakUsers: 10})
-	if err != nil || currentPositive.State != "GOAL_MET_UNDER_TESTED_CONDITIONS" {
+	if err != nil || currentPositive.State != "INSUFFICIENT_EVIDENCE" || currentPositive.ObservedState != "OBSERVED_EXACT_TARGET_PASS" {
 		t.Fatalf("complete schema-v3 evidence rejected: %+v %v", currentPositive, err)
 	}
 	v3.ObservationVariability.SuccessfulJourneysMinPerSec = math.NaN()

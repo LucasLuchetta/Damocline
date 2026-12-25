@@ -313,7 +313,7 @@ defaults. A screen pass means only that the selected large-drift limits were not
 crossed. It does not prove stationarity or sustained capacity.
 
 The command calculates the demand to validate and reports
-**GOAL_MET_UNDER_TESTED_CONDITIONS** only when a complete, passing, supported-schema
+**OBSERVED_EXACT_TARGET_PASS** as a descriptive observation only when a complete, passing, supported-schema
 repeated campaign exercised that exact base VU level and every required phase
 has `VALID_WITHIN_ENVELOPE` data quality, adequate conditional p95/error
 bounds for aggregates, steps and every SLO window, continuous window coverage,
@@ -496,3 +496,5 @@ Damocline is open source but **maintainer-governed**. Public suggestions and foc
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+For the release 1.0 decision gate, a single campaign does not approve capacity. Use the [sealed RQ-5 protocol](docs/RQ5_SEALED_PROTOCOL.md) for conditional statistical support at the exact demand.

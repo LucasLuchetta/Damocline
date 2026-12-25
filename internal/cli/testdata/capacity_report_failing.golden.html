@@ -49,7 +49,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88em}
 <h2 id="exec-heading">Executive summary</h2>
 <p class="headline">The application did not sustain 8 concurrent active virtual users doing the &#34;synthetic &lt;local&gt; fixture&#34; journey with request p95 under 500 ms and request errors under 1.00%. No sustainable level is approved.</p>
 <p><span class="tag t-fact">measured fact</span> Decision confidence: NOT_ESTABLISHED; measurement quality: LIMITED. 0 of 2 repeat trials passed; the exact 95% interval for the repeat pass rate is 15.8% to 100.0%, assuming independent, stationary trials.</p>
-<p><span class="tag t-fact">measured fact</span> Observed limit (knee): every measurement passed at 4 virtual users, and objectives were breached at 8 virtual users (worst request p95 740 ms, errors 4.11%). The limit lies between these levels; short exploration probes are not approvals.</p>
+<p><span class="tag t-fact">measured fact</span> Observed limit (knee): every measurement passed at 4 virtual users, and objectives were breached at 8 virtual users (worst request p95 740 ms, errors 4.11%). These are observed outcomes, not a validated capacity bracket; short exploration probes are not approvals.</p>
 <p><span class="tag t-hyp">hypothesis</span> Correlational, not a measured root cause: throughput rose only from 56.0 to 70.0 successful requests/s while load rose from 4 to 8 virtual users, which suggests the system was saturating between these levels; and the workflows checkout breached objectives first. No diagnostic evidence in this report proves which resource saturated.</p>
 <figure>
 <svg viewBox="0 0 640 300" role="img" aria-labelledby="chart-level-t chart-level-d">

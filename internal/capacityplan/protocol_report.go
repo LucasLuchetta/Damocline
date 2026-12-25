@@ -372,11 +372,10 @@ func RenderProtocolReport(p CapacityProtocol, a ConfirmationAssessment, campaign
 	fmt.Fprintf(&b, "**Decision state:** `%s`  \n**Protocol:** `%s`  \n**Environment:** %s  \n**Application revision:** %s\n\n", a.State, a.ProtocolID, md(p.Environment), md(p.ApplicationRevision))
 	b.WriteString("## Executive assessment\n\n")
 	fmt.Fprintf(&b, "The predeclared candidate was **%d workload-equivalent virtual users**. Separate candidate campaigns recorded SLO passes: **%d**. Separate failing-level campaigns with a valid observed first breach: **%d**. Declared peak demand is **%d VUs**; after %.1f%% growth, projected demand is **%d VUs**.\n\n", a.CandidateUsers, a.ConfirmedPassingCampaigns, a.ObservedFailingCampaigns, a.DeclaredPeakDemandUsers, a.GrowthPercent, a.DemandUsers)
-	if a.ConditionalPlanningUsers != nil && a.ConditionalDemandMarginUsers != nil {
-		fmt.Fprintf(&b, "Applying the declared %.1f%% reserve to the candidate that passed all required campaigns gives a **conditional arithmetic planning level of %d VUs** and a conditional difference of **%s VUs** versus projected demand. This arithmetic is conditional on the recorded outcomes and does not by itself establish sustainable capacity.\n\n", a.ReservePercent, *a.ConditionalPlanningUsers, formatSignedMargin(*a.ConditionalDemandMarginUsers))
-	} else {
-		b.WriteString("No conditional planning level or demand margin is calculated because required confirmation outcomes or measurement quality are insufficient.\n\n")
+	if a.ObservedState != "" {
+		fmt.Fprintf(&b, "Observed confirmation state: `%s`.\n\n", a.ObservedState)
 	}
+	b.WriteString("No conditional planning level or demand margin is calculated from descriptive confirmations. A separately sealed RQ-5 assessment is required for conditional statistical support.\n\n")
 	if a.RecommendedOperatingUsers == nil {
 		b.WriteString("No operational capacity recommendation or operational demand margin is established by this evidence.\n\n")
 	} else {

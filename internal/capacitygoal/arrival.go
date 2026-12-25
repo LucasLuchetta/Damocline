@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"sort"
 	"time"
 
@@ -51,6 +52,7 @@ type JourneyStartAssessment struct {
 	StabilityPolicy               *campaign.StabilityPolicy      `json:"stability_policy,omitempty"`
 	P95Robustness                 *arrivalcampaign.P95Robustness `json:"p95_robustness,omitempty"`
 
+	ObservedState   string                           `json:"observed_state,omitempty"`
 	RepetitionTails *report.RepetitionTailAssessment `json:"repetition_tails,omitempty"`
 }
 
@@ -260,6 +262,9 @@ func assessSavedProbe(p arrivalexplorer.Probe, ex arrivalexplorer.Result, stage 
 		}
 		return "ABORTED", "The exact target probe was aborted before all declared repeated trials completed."
 	}
+	if issue := arrivalProbeDesignIssue(p, ex, stage); issue != "" {
+		return "INSUFFICIENT_EVIDENCE", issue
+	}
 	allPass := true
 	for index, run := range p.Runs {
 		if !assessableRunSchema(run.SchemaVersion) {
@@ -292,6 +297,38 @@ func assessSavedProbe(p arrivalexplorer.Probe, ex arrivalexplorer.Result, stage 
 	return "", "The exact-target probe label disagrees with the count or outcome of its recorded runs."
 }
 
+// arrivalProbeDesignIssue verifies the complete exact-target trial design.
+// Other probes and aborted stages remain descriptive evidence.
+func arrivalProbeDesignIssue(p arrivalexplorer.Probe, ex arrivalexplorer.Result, stage time.Duration) string {
+	if len(p.Runs) == 0 || ex.Target == "" {
+		return "The exact arrival target lacks native trial or target identity evidence."
+	}
+	first := p.Runs[0]
+	var previousEnd time.Time
+	for _, run := range p.Runs {
+		if !assessableRunSchema(run.SchemaVersion) {
+			return "The exact target contains a native report schema that this assessor cannot fully verify."
+		}
+		duration, err := time.ParseDuration(run.Config.Duration)
+		if err != nil || duration != stage || run.Name != ex.Scenario || run.Target != ex.Target ||
+			run.Config.Mode != "arrival" || run.Config.Users != ex.WorkerLimit ||
+			run.Config.ArrivalRate != p.JourneysPerSecond || run.Config.WorkloadFingerprint == "" ||
+			!reflect.DeepEqual(run.Config, first.Config) || run.GeneratorIdentity != first.GeneratorIdentity ||
+			math.IsNaN(run.ObservationSeconds) || math.IsInf(run.ObservationSeconds, 0) ||
+			math.Abs(run.ObservationSeconds-stage.Seconds()) > 0.001 {
+			return "The exact arrival trials do not share the declared workload, generator, target and full observation design."
+		}
+		start, err := time.Parse(time.RFC3339Nano, run.StartedAt)
+		if err != nil || start.IsZero() || math.IsNaN(run.ElapsedSeconds) || math.IsInf(run.ElapsedSeconds, 0) ||
+			run.ElapsedSeconds < run.ObservationSeconds-0.001 || run.ElapsedSeconds > 24*60*60 ||
+			(!previousEnd.IsZero() && start.Before(previousEnd.Add(-time.Millisecond))) {
+			return "The exact arrival target lacks chronological, non-overlapping trial timestamps."
+		}
+		previousEnd = start.Add(time.Duration(run.ElapsedSeconds * float64(time.Second)))
+	}
+	return ""
+}
+
 func classifySavedRun(run report.Result) (string, string) {
 	if run.Outcome == "ABORTED" {
 		return "ABORTED", "The exact target was interrupted."
@@ -303,16 +340,21 @@ func classifySavedRun(run report.Result) (string, string) {
 	if quality == nil || quality.State == report.QualityInvalid {
 		return "INVALID_DELIVERY", "The exact target has invalid report or delivery accounting."
 	}
-	if quality.State != report.QualityValid {
-		return "INSUFFICIENT_EVIDENCE", "The exact target report quality is LIMITED, so it cannot support a positive demand finding."
+	if run.Quality == nil || run.Quality.State != report.QualityValid || quality.State != report.QualityValid {
+		return "INSUFFICIENT_EVIDENCE", "The exact target lacks valid recorded and recomputed measurement quality, so it cannot support a demand finding."
 	}
 	if issue := savedRunCoverageIssue(run); issue != "" {
 		return "INSUFFICIENT_EVIDENCE", issue
 	}
+	if issue := report.GeneratorCapacityIssue(run); issue != "" {
+		return "INVALID_DELIVERY", issue
+	}
 	if issue := savedRunGeneratorIssue(run); issue != "" {
 		return "INVALID_DELIVERY", issue
 	}
-	if run.Config.P95LimitMS <= 0 || run.Config.MaxErrorRate < 0 || run.Config.MaxErrorRate >= 1 {
+	if run.Config.P95LimitMS <= 0 || math.IsNaN(run.Config.P95LimitMS) || math.IsInf(run.Config.P95LimitMS, 0) ||
+		run.Config.JourneyLatencyLimitMS() <= 0 || math.IsNaN(run.Config.JourneyLatencyLimitMS()) || math.IsInf(run.Config.JourneyLatencyLimitMS(), 0) ||
+		run.Config.MaxErrorRate < 0 || run.Config.MaxErrorRate >= 1 || math.IsNaN(run.Config.MaxErrorRate) || math.IsInf(run.Config.MaxErrorRate, 0) {
 		return "INSUFFICIENT_EVIDENCE", "The exact target has no usable latency or error objective."
 	}
 	breached := savedRunSLOBreach(run)

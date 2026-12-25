@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A single campaign no longer approves capacity. `plan`, `audit`, `capacity`
+  and `goal` report a clean pass at the exact target as
+  `OBSERVED_EXACT_TARGET_PASS` while the decision stays
+  `INSUFFICIENT_EVIDENCE`; `protocol assess` no longer computes a conditional
+  planning level or demand margin. Conditional statistical support requires a
+  sealed multi-campaign `rq5` assessment.
 - `damocline crosscheck` now refuses false `MATCH` conclusions when a scenario
   step has no matching server log entries or when HTTP status-class counts
   contradict the client's observations within the absolute count tolerance.

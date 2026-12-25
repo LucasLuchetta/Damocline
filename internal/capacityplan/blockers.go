@@ -18,10 +18,12 @@ const (
 )
 
 func (r *Result) invalidateDecision(finding string) {
-	if r.State == "GOAL_MET_UNDER_TESTED_CONDITIONS" {
+	if r.State == "GOAL_MET_UNDER_TESTED_CONDITIONS" || r.ObservedState != "" {
 		r.Findings = nil
 	}
 	r.State = "INSUFFICIENT_EVIDENCE"
+	r.ObservedState = ""
+	r.RepetitionTails = nil
 	r.block(finding)
 }
 
@@ -44,6 +46,8 @@ func (r *Result) block(finding string) {
 	case strings.Contains(finding, "LIMITED measurement"):
 		category = BlockerDamocline
 		action = "Inspect the run quality findings and qualify the generator for the workload. Treat results beyond the supported reference envelope as descriptive."
+	case strings.Contains(finding, "joint repetition-level objective confidence"):
+		action = "Predeclare and replay a multi-campaign RQ-5 protocol; keep the individual campaign results descriptive."
 	case strings.Contains(finding, "binomial"):
 		action = "Collect more complete samples in every affected series and window, or reduce the observed failure rate."
 	case strings.Contains(finding, "rank interval"):

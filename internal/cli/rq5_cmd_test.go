@@ -47,7 +47,10 @@ func TestRQ5CommandSealsAndRejectsMissingCampaigns(t *testing.T) {
 	if err != nil || !bytes.Equal(original, after) {
 		t.Fatalf("seal was overwritten: %v", err)
 	}
-	if code := Run([]string{"rq5", "assess", "--protocol", sealedPath, "--out", outPath}, &stdout, &stderr); code != 1 {
+	if code := Run([]string{"rq5", "assess", "--protocol", sealedPath, "--peak-users", "4", "--out", outPath}, &stdout, &stderr); code != 2 {
+		t.Fatalf("wrong demand units returned %d", code)
+	}
+	if code := Run([]string{"rq5", "assess", "--protocol", sealedPath, "--peak-journeys-per-second", "4", "--out", outPath}, &stdout, &stderr); code != 1 {
 		t.Fatalf("missing evidence returned %d: %s", code, stderr.String())
 	}
 	raw, err := os.ReadFile(outPath)
@@ -55,7 +58,7 @@ func TestRQ5CommandSealsAndRejectsMissingCampaigns(t *testing.T) {
 		t.Fatal(err)
 	}
 	var assessment rq5.Assessment
-	if err := json.Unmarshal(raw, &assessment); err != nil || assessment.State != "INCONCLUSIVE" || assessment.Tails != nil {
+	if err := json.Unmarshal(raw, &assessment); err != nil || assessment.State != "INCONCLUSIVE" || assessment.CapacityState != "INSUFFICIENT_EVIDENCE" || assessment.Demand.Target != 4 || assessment.Tails != nil {
 		t.Fatalf("missing evidence qualified: %+v, %v", assessment, err)
 	}
 }

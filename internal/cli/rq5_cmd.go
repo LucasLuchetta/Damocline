@@ -26,6 +26,10 @@ func rq5Cmd(args []string, stdout, stderr io.Writer) int {
 	file := fs.String("file", "", "unsealed protocol draft")
 	protocol := fs.String("protocol", "", "sealed protocol")
 	out := fs.String("out", "", "new JSON output path (never overwrites)")
+	peakUsers := fs.Int("peak-users", 0, "closed-loop peak demand in synthetic active VUs")
+	peakStarts := fs.Int("peak-journeys-per-second", 0, "open-loop peak demand in scheduled starts/s")
+	growth := fs.Float64("growth-percent", 0, "projected demand growth percent")
+	reserve := fs.Float64("reserve-percent", 0, "additional reserve on projected demand percent")
 	var paths stringList
 	fs.Var(&paths, "campaign", "campaign evidence in predeclared execution order")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -37,7 +41,7 @@ func rq5Cmd(args []string, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case "seal":
-		if *file == "" || *protocol != "" || len(paths) != 0 {
+		if *file == "" || *protocol != "" || len(paths) != 0 || *peakUsers != 0 || *peakStarts != 0 || *growth != 0 || *reserve != 0 {
 			fmt.Fprintln(stderr, "rq5 seal requires --file and --out only")
 			return 2
 		}
@@ -67,6 +71,10 @@ func rq5Cmd(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "cannot verify RQ-5 protocol: %v\n", err)
 			return 2
 		}
+		if _, err := rq5.ResolveDemand(p, *peakUsers, *peakStarts, *growth, *reserve); err != nil {
+			fmt.Fprintf(stderr, "cannot bind RQ-5 demand: %v\n", err)
+			return 2
+		}
 		var artifacts [][]byte
 		total := 0
 		// Do not load arbitrary extra data when the predeclared count differs.
@@ -83,7 +91,7 @@ func rq5Cmd(args []string, stdout, stderr io.Writer) int {
 		} else {
 			artifacts = make([][]byte, len(paths))
 		}
-		assessment, err := rq5.Assess(p, artifacts)
+		assessment, err := rq5.AssessForDemand(p, artifacts, *peakUsers, *peakStarts, *growth, *reserve)
 		if err == nil {
 			err = writeNewRQ5JSON(*out, assessment)
 		}
@@ -92,6 +100,10 @@ func rq5Cmd(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		fmt.Fprintf(stdout, "RQ-5 statistical gate: %s\n%s\nAssessment: %s\nNo traffic generated; no capacity certification.\n", assessment.State, assessment.Reason, *out)
+		fmt.Fprintf(stdout, "Exact demand: %d (%s); capacity evidence status: %s\n", assessment.Demand.Target, assessment.Demand.Mode, assessment.CapacityState)
+		if assessment.ObservedState != "" {
+			fmt.Fprintf(stdout, "Observed status: %s\n", assessment.ObservedState)
+		}
 		if assessment.State != "CONDITIONAL_STATISTICAL_SUPPORT" {
 			return 1
 		}

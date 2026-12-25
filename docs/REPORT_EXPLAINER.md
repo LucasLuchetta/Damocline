@@ -41,11 +41,11 @@ The command is entirely offline: it does **not** call or probe the target applic
 
 The offline `plan` command also requires every observation, spike, and recovery
 phase in a complete repeated campaign to carry explicit
-`VALID_WITHIN_ENVELOPE` data quality before it can say
-`GOAL_MET_UNDER_TESTED_CONDITIONS`. Missing, `LIMITED`, `INVALID`, or unknown
-quality remains `INSUFFICIENT_EVIDENCE`. Current runs are `LIMITED` while the
-workload-specific generator preflight gate is unfinished, so this positive
-demand assessment is intentionally unavailable from current campaign reports.
+`VALID_WITHIN_ENVELOPE` data quality before recording
+`OBSERVED_EXACT_TARGET_PASS`. The capacity decision remains
+`INSUFFICIENT_EVIDENCE` until a separate sealed RQ-5 assessment supports the
+exact demand. Missing, `LIMITED`, `INVALID`, or unknown quality cannot receive
+positive statistical support.
 The planner also requires adequate conditional P95 and error-rate bounds for
 every required phase aggregate, step, and SLO window; full window coverage; and
 spread data for every independent observation trial. These bounds assume

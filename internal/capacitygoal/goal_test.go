@@ -471,7 +471,7 @@ func TestArrivalCampaignAuditVerifiesP95Robustness(t *testing.T) {
 		t.Fatalf("completed campaign lacks a p95 robustness verdict: %+v err=%v", final.P95Robustness, err)
 	}
 	assessment, err := EvaluateJourneyCampaign(final, JourneyStartGoal{PeakStartsPerSecond: 1})
-	if err != nil || assessment.P95Robustness == nil || assessment.State == "SUSTAINED_TARGET_PASSED_UNDER_TESTED_CONDITIONS" {
+	if err != nil || assessment.P95Robustness == nil || assessment.ObservedState == "OBSERVED_EXACT_TARGET_PASS" {
 		t.Fatalf("audit of saved robustness failed: assessment=%+v err=%v", assessment, err)
 	}
 	tampered := final

@@ -52,3 +52,7 @@ collected; its discrepancies cannot retrospectively be resolved by
 this control. A future LAN qualification needs independently correlated
 IDs and explicit server receive/respond events before treating
 ambiguous timeouts as reconciled. Full CI and field validation pending.
+
+## Subsequent regression implementation
+
+PR #258 is integrated in master `1352edc88af8e02b2216c57fe3a396399640ac2f` and adds concurrent tests using an independent server ledger. Lab 08 reconciled 35/35 individual transport experiments, including 15 incomplete response phases. These observations do not retroactively reconcile Lab 07.1 discrepancies or close the remaining concurrent field matrix. RQ-5 native capacity replay conservatively withholds positive support when transport failures or transparent retries remain unresolved.

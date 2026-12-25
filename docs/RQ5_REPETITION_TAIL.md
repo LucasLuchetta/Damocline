@@ -47,11 +47,13 @@ worst-case method. Existing campaigns are bounded to small repeat counts;
 raising limits or pooling correlated HTTP requests to force a positive
 conclusion is not part of this change.
 
-The existing tested-condition goal verdict and IID window checks are
-unchanged. Therefore RQ-5 is still IN_PROGRESS: the qualification protocol
-must justify independent blocks/repetitions, address carry-over and
-sample adequacy, and establish a separately validated decision rule before
-the new diagnostic can support a capacity approval.
+Single-campaign observed passes are separate from capacity decisions, which
+remain INSUFFICIENT_EVIDENCE. IID window checks remain prerequisites, not
+joint confidence. The separate [sealed RQ-5 gate](RQ5_SEALED_PROTOCOL.md)
+replays all predeclared native campaigns and evaluates four joint one-sided
+bounds for the exact demand. Its conditional support does not certify
+independence, representativeness or operational capacity. RQ-5 remains
+IN_PROGRESS pending candidate validation and independent experiments.
 
 ## Tests
 

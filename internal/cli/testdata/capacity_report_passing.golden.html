@@ -47,9 +47,9 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88em}
 </header>
 <section class="exec" aria-labelledby="exec-heading">
 <h2 id="exec-heading">Executive summary</h2>
-<p class="headline">Under the tested conditions, the application supports 8 concurrent active virtual users doing the &#34;synthetic &lt;local&gt; fixture&#34; journey with request p95 under 500 ms and request errors under 1.00%.</p>
-<p><span class="tag t-fact">measured fact</span> Decision confidence: NOT_ESTABLISHED; measurement quality: LIMITED. 2 of 2 repeat trials passed; the exact 95% interval for the repeat pass rate is 15.8% to 100.0%, assuming independent, stationary trials. The result holds only for the tested scenario, environment and duration.</p>
-<p><span class="tag t-fact">measured fact</span> Observed limit (knee): every measurement passed at 8 virtual users, and objectives were breached at 16 virtual users (worst request p95 900 ms, errors 4.65%). The limit lies between these levels; short exploration probes are not approvals.</p>
+<p class="headline">No sustainable level is approved yet: the evidence does not establish how many concurrent active virtual users doing the &#34;synthetic &lt;local&gt; fixture&#34; journey the application supports with request p95 under 500 ms and request errors under 1.00%.</p>
+<p><span class="tag t-fact">measured fact</span> Decision confidence: NOT_ESTABLISHED; measurement quality: LIMITED. 2 of 2 repeat trials passed; the exact 95% interval for the repeat pass rate is 15.8% to 100.0%, assuming independent, stationary trials.</p>
+<p><span class="tag t-fact">measured fact</span> Observed limit (knee): every measurement passed at 8 virtual users, and objectives were breached at 16 virtual users (worst request p95 900 ms, errors 4.65%). These are observed outcomes, not a validated capacity bracket; short exploration probes are not approvals.</p>
 <p><span class="tag t-hyp">hypothesis</span> Correlational, not a measured root cause: throughput rose only from 56.0 to 80.0 successful requests/s while load rose from 4 to 8 virtual users, which suggests the system was saturating between these levels. No diagnostic evidence in this report proves which resource saturated.</p>
 <figure>
 <svg viewBox="0 0 640 300" role="img" aria-labelledby="chart-level-t chart-level-d">
@@ -93,24 +93,25 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88em}
 </aside>
 <p class="muted">Technical details, evidence quality and the replay command follow below.</p>
 </section>
-<section class="verdict v-ok" aria-labelledby="verdict-heading">
+<section class="verdict v-warn" aria-labelledby="verdict-heading">
 <h2 id="verdict-heading" style="border:0;margin:0">Decision</h2>
-<strong class="state">DEMAND MET UNDER TESTED CONDITIONS</strong>
-<p>Formal assessment state: <code>GOAL_MET_UNDER_TESTED_CONDITIONS</code>; observed campaign state: <code>OBSERVED_PASS_ONLY</code>; measurement quality: <code>LIMITED</code>; decision confidence: <code>NOT_ESTABLISHED</code>.</p>
+<strong class="state">INSUFFICIENT EVIDENCE: NO CAPACITY DECISION</strong>
+<p>Formal assessment state: <code>INSUFFICIENT_EVIDENCE</code>; observed campaign state: <code>OBSERVED_PASS_ONLY</code>; measurement quality: <code>LIMITED</code>; decision confidence: <code>NOT_ESTABLISHED</code>.</p>
+<p><strong>No number in this report is an approved capacity.</strong> Resolve the decision blockers below before using these results for sizing.</p>
 </section>
 <section aria-label="Key figures" class="figures">
 <div class="figure"><span class="muted">Requested demand</span><span class="value">8 modeled active users</span><span class="muted">peak 8, growth 0%, reserve 0%</span></div>
-<div class="figure"><span class="muted">Highest approved level</span><span class="value">8 modeled active users</span><span class="muted">only a passing, decision-ready campaign approves a level</span></div>
+<div class="figure"><span class="muted">Highest approved level</span><span class="value">none approved</span><span class="muted">only a passing, decision-ready campaign approves a level</span></div>
 <div class="figure"><span class="muted">Tested campaign level</span><span class="value">8 modeled active users</span><span class="muted">required phase duration 20s</span></div>
 </section>
 <p class="muted">Modeled active users are closed-loop virtual users of the recorded workload. They are not people, connected sessions, requests in flight or requests per second. <span class="tag t-hyp">assumption</span> Declared usage assumption: at 4.00 actions per person per minute, 8 modeled users would correspond to about 1200.0 people, assuming one successful measured request per real action and the same workflow mix. This is not a measured human concurrency and does not change the decision.</p>
 <section aria-labelledby="conclusion">
 <h2 id="conclusion">Conclusion</h2>
-<p>The requested demand of 8 modeled active users was met under the tested conditions. The highest approved level is 8 modeled active users for scenario &#34;synthetic &lt;local&gt; fixture&#34; in the declared development environment over a required phase duration of 20s. This is not a prediction for other workloads, environments, durations or real people.</p>
+<p>The evidence is insufficient to decide whether the requested demand of 8 modeled active users can be met; it is neither confirmed nor refuted. No level is approved. The campaign ran at 8 modeled active users for scenario &#34;synthetic &lt;local&gt; fixture&#34; in the declared development environment over a required phase duration of 20s, and the decision blockers below explain what is missing.</p>
 </section>
 <section aria-labelledby="next">
 <h2 id="next">Next decision</h2>
-<p>Decide whether the tested scenario, environment and duration represent the situation you need to plan for. If not, run a new campaign under those conditions before relying on this result.</p>
+<p>Resolve the decision blockers below, then repeat the campaign at the exact demand level. Do not use any number in this report for sizing.</p>
 </section>
 <section aria-labelledby="charts">
 <h2 id="charts">Measured behavior under load</h2>
